@@ -2,7 +2,7 @@
    Taktik-Training: Taktik-Leiter und Taktik-Sprint - Raetsel von Lichess
    ═══════════════════════════════════════════════════════════════════════
  * Seite: in der pages-Zelle nur ein Platzhalter
- *     <div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=6"></script>
+ *     <div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=7"></script>
  * (data-modus = Modus beim Oeffnen: "leiter" oder "sprint"; oben kann man wechseln)
  *
  * WOHER DIE RAETSEL KOMMEN
@@ -23,6 +23,12 @@
  *     danach alle 10 weiteren nochmals +10 s.
  * Beide: Beim letzten Zug zaehlt jedes Matt (wie bei Lichess).
  *
+ * WEITERSPIELEN: Der Browser merkt sich je Modus die laufende Runde bis zu
+ *   6 Stunden (so lange gilt die Startmarke fuer die Bestenliste) - auch nach
+ *   Seitenwechsel, Neuladen oder Schliessen des Tabs. Die Leiter wartet; beim
+ *   Sprint laeuft die Uhr weiter (wie bei Lichess) - ist sie bei der
+ *   Rueckkehr abgelaufen, erscheint die Endkarte zum Eintragen.
+ *
  * BESTENLISTE (optional)
  *   ANSEHEN: aus data/taktik-bestenliste.csv auf GitHub (wie das Gaestebuch) -
  *   kein Aufruf bei Google, egal wie viele Besucher schauen.
@@ -33,7 +39,7 @@
  *   den eigenen Eintrag schon selbst an. Mit Eintrag: Name beim Game Over,
  *   Listen "Diesen Monat" und "Allzeit" (Top 10) je Modus unter dem Spiel.
  *   Eigene Seite mit Top 25 und frueheren Monaten:
- *     <div class="taktik-bestenliste"></div><script src="js/taktik.js?v=6"></script>
+ *     <div class="taktik-bestenliste"></div><script src="js/taktik.js?v=7"></script>
  *
  * Schachregeln: chess.js (js/chess.min.js, BSD-Lizenz) - wird erst geladen,
  * wenn die Seite das Spiel enthaelt.
@@ -44,6 +50,8 @@
     const API = 'https://lichess.org/api/';
     const CHESS_JS = 'js/chess.min.js?v=1';
     const NAME_SPEICHER = 'taktik-name';
+    const STAND = 'taktik-stand-';          // + Modus: laufende Runde
+    const STAND_MAX = 6 * 3600 * 1000;       // so lange gilt die Startmarke beim Skript
     const SEITE_SPIEL = 'index.html?page=taktik';
     const SEITE_LISTE = 'index.html?page=taktik-bestenliste';
     const MODI = {
@@ -130,6 +138,8 @@
         }
         function vorladen() { ids.slice(pos, pos + vorratN).forEach(id => { holen(id).catch(() => {}); }); }
         return {
+            stand() { return { ids: ids.slice(), pos }; },   // naechstes Raetsel = ids[pos]
+            fortsetzen(st) { ids = (st && st.ids) || []; pos = (st && st.pos) || 0; vorrat.clear(); vorladen(); },
             async start() { vorrat.clear(); await folge(true); },
             async naechstes() {
                 if (pos >= ids.length) await folge(false);
@@ -237,6 +247,7 @@
     /* ── Ein Spiel ───────────────────────────────────────────────────── */
     function Spiel(wurzel) {
         let Chess = null, quelle = null, uhrTakt = null;
+        const quellen = {};   // je Modus eine eigene Raetselfolge
         const z = {
             modus: MODI[wurzel.dataset.modus] ? wurzel.dataset.modus : 'leiter',
             phase: 'start', punkte: 0, joker: 1, r: null, chess: null, schritt: 0, seite: 'w',
@@ -281,6 +292,7 @@
             }
             brett.innerHTML = html;
             brett.classList.toggle('tk-aktiv', z.phase === 'spiel' && !z.sperre);
+            merke();
         }
         function feldEl(sq) { return brett.querySelector('[data-sq="' + sq + '"]'); }
         function gleiten(von, nach) {
@@ -333,6 +345,7 @@
             }
             html += '<p class="tk-fuss">Rätsel und Reihenfolge: <a href="https://lichess.org/' + (sprint ? 'storm' : 'streak') + '" target="_blank" rel="noopener">lichess.org</a> · kein Login nötig</p>';
             $('seite').innerHTML = html;
+            merke();
         }
         function zeichneUhr() {
             const u = $('uhr');
@@ -403,6 +416,68 @@
                     + listeHtml('Allzeit', d && d.allzeit, hervor) + '</div>');
         }
 
+        /* ── Laufende Runde merken und wieder aufnehmen ───────────────── */
+        function merke() {
+            if (z.phase === 'start' || !z.startZeit || z.wiederherstellen) return;
+            const e = z.eintrag && z.eintrag.fertig ? z.eintrag : null;
+            schreiben(STAND + z.modus, {
+                startZeit: z.startZeit, phase: z.phase, punkte: z.punkte, joker: z.joker, verlauf: z.verlauf, geloest: z.geloest, hoechste: z.hoechste,
+                token: z.token, r: z.r, schritt: z.schritt, laeuft: z.laeuft, zeitEnde: z.zeitEnde, rest: z.rest, pausiert: !!z.pausiert,
+                combo: z.combo, besteCombo: z.besteCombo, fehler: z.fehler, neuerRekord: z.neuerRekord, loesungSan: z.loesungSan, eintrag: e,
+                quelle: quelle ? quelle.stand() : null
+            });
+        }
+        function standLesen(modus) {
+            const st = lesen(STAND + modus);
+            if (!st || !st.startZeit || Date.now() - st.startZeit > STAND_MAX) { try { localStorage.removeItem(STAND + modus); } catch (e) { /* egal */ } return null; }
+            return st;
+        }
+        const LEER = () => ({ phase: 'start', punkte: 0, joker: 1, r: null, chess: null, schritt: 0, seite: 'w', wahl: null, ziele: [], markiert: {}, verlauf: [], geloest: [],
+            hoechste: 0, meldung: '', meldungArt: '', loesungSan: '', umwandlung: null, sperre: false, neuerRekord: false, token: null, startZeit: 0,
+            laeuft: false, zeitEnde: 0, rest: 0, pausiert: false, combo: 0, besteCombo: 0, fehler: 0, bonus: null, eintrag: null });
+        /** Gemerkte Runde wieder auf das Brett bringen. */
+        async function wiederherstellen(st) {
+            const lauf = ++z.lauf;
+            z.wiederherstellen = true;
+            try {
+                Chess = await chessLaden();
+                if (lauf !== z.lauf) return;
+                Object.assign(z, LEER(), {
+                    startZeit: st.startZeit, punkte: st.punkte || 0, joker: st.joker == null ? 1 : st.joker, verlauf: st.verlauf || [], geloest: st.geloest || [],
+                    hoechste: st.hoechste || 0, token: st.token || null, r: st.r || null, schritt: st.schritt || 0, combo: st.combo || 0, besteCombo: st.besteCombo || 0,
+                    fehler: st.fehler || 0, neuerRekord: !!st.neuerRekord, loesungSan: st.loesungSan || '', laeuft: !!st.laeuft, zeitEnde: st.zeitEnde || 0, rest: st.rest || 0
+                });
+                quelle = quellen[z.modus] = Quelle(M().schritt, M().vorrat);
+                quelle.fortsetzen(st.quelle);
+                // Brett: Ausgangsstellung des Raetsels plus die schon gespielten Zuege.
+                if (z.r) {
+                    z.chess = new Chess(z.r.fen); z.seite = z.chess.turn();
+                    const bis = st.phase === 'ende' && z.loesungSan ? z.schritt + 1 : z.schritt;
+                    for (let i = 0; i < bis && i < z.r.loesung.length; i++) ziehe(z.r.loesung[i]);
+                    const zuletzt = bis > 0 ? z.r.loesung[bis - 1] : z.r.letzterZug;
+                    markiereZug(zuletzt, st.phase === 'ende' && z.loesungSan ? 'tk-richtig' : 'letzter');
+                }
+                if (st.phase === 'ende') {
+                    z.phase = 'ende'; z.sperre = true; z.laeuft = false;
+                    z.eintrag = st.eintrag || (z.punkte > 0 && z.token ? { laeuft: false } : null);
+                    if (z.modus === 'leiter' && z.loesungSan) { z.meldung = 'Richtig wäre <b>' + esc(z.loesungSan) + '</b> gewesen.'; z.meldungArt = 'schlecht'; }
+                    z.wiederherstellen = false;
+                    zeichne();
+                    return;
+                }
+                if (st.pausiert) { z.laeuft = true; z.zeitEnde = Date.now() + (st.rest || 0); }
+                z.wiederherstellen = false;
+                // Sprint-Uhr ist inzwischen abgelaufen: gleich zur Endkarte.
+                if (z.modus === 'sprint' && z.laeuft && Date.now() >= z.zeitEnde) { z.phase = 'spiel'; ende(); return; }
+                if (z.laeuft) uhrStart();
+                if (!z.r || z.schritt >= z.r.loesung.length || st.phase === 'laden') { naechstes(); return; }
+                // Gegnerzug stand noch aus? Dann jetzt.
+                if (z.chess.turn() !== z.seite && z.schritt < z.r.loesung.length) { const a = z.r.loesung[z.schritt]; if (ziehe(a)) { z.schritt++; markiereZug(a, 'letzter'); } }
+                z.phase = 'spiel'; z.sperre = false;
+                zeichne();
+            } catch (e) { z.wiederherstellen = false; fehler(e); }
+        }
+
         /* ── Ablauf ──────────────────────────────────────────────────── */
         function uhrStopp() { if (uhrTakt) { clearInterval(uhrTakt); uhrTakt = null; } }
         function uhrStart() {
@@ -416,15 +491,14 @@
         async function start() {
             uhrStopp();
             z.lauf++;
-            Object.assign(z, { phase: 'laden', punkte: 0, joker: 1, verlauf: [], geloest: [], hoechste: 0, meldung: '', loesungSan: '', neuerRekord: false,
-                markiert: {}, wahl: null, ziele: [], laeuft: false, zeitEnde: 0, rest: 0, combo: 0, besteCombo: 0, fehler: 0, bonus: null, eintrag: null, token: null, r: null, chess: null });
+            Object.assign(z, LEER(), { phase: 'laden', startZeit: Date.now() });
             zeichne();
             const lauf = z.lauf;
             // Startmarke fuer die Bestenliste (darf scheitern - dann eben ohne Eintrag).
-            bestenlisteHolen('start', z.modus).then(d => { if (lauf === z.lauf && d && d.ok) { z.token = d.token; if ($('liste').hidden) listeLaden(); } }).catch(() => {});
+            bestenlisteHolen('start', z.modus).then(d => { if (lauf === z.lauf && d && d.ok) { z.token = d.token; merke(); if ($('liste').hidden) listeLaden(); } }).catch(() => {});
             try {
                 Chess = await chessLaden();
-                quelle = Quelle(M().schritt, M().vorrat);
+                quelle = quellen[z.modus] = Quelle(M().schritt, M().vorrat);
                 await quelle.start();
                 if (lauf !== z.lauf) return;
                 await naechstes();
@@ -569,7 +643,7 @@
             z.eintrag = null;
             zeichne();
             // Bestenliste nur, wenn eingerichtet und ueberhaupt etwas geloest wurde.
-            if (z.punkte > 0) bestenlisteAdresse().then(url => { if (url && z.phase === 'ende') { z.eintrag = { laeuft: false }; zeichneUeber(); fokusName(); } });
+            if (z.punkte > 0) bestenlisteAdresse().then(url => { if (url && z.phase === 'ende' && !z.eintrag) { z.eintrag = { laeuft: false }; zeichneUeber(); fokusName(); } });
         }
         function fokusName() { const i = wurzel.querySelector('[data-tk="eintrag"] input'); if (i && !('ontouchstart' in window)) { try { i.focus({ preventScroll: true }); } catch (e) { /* alt */ } } }
 
@@ -596,6 +670,7 @@
                         ? { fertig: true, name: d.name || name, punkte: d.bestwert, meldung: '✓ Angekommen – dein Bestwert diesen Monat bleibt <b>' + d.bestwert + '</b>.' + platz }
                         : { fertig: true, name: d.name || name, punkte: z.punkte, meldung: '✓ Eingetragen!' + platz };
                     zeichneUeber();
+                    merke();
                     listeLaden();
                 } else {
                     z.eintrag = { laeuft: false, meldung: esc((d && d.fehler) || 'Eintragen hat nicht geklappt.') };
@@ -614,11 +689,13 @@
         }
         function modusWechsel(m) {
             if (!MODI[m] || m === z.modus) return;
+            merke();                 // laufende Runde bleibt gemerkt (Sprint-Uhr laeuft weiter)
             uhrStopp();
             z.lauf++;
             z.modus = m;
-            Object.assign(z, { phase: 'start', punkte: 0, verlauf: [], geloest: [], meldung: '', laeuft: false, rest: 0, combo: 0, fehler: 0, bonus: null, eintrag: null, chess: null, r: null, markiert: {}, wahl: null, ziele: [], seite: 'w' });
-            zeichne();
+            Object.assign(z, LEER());
+            const st = standLesen(m);
+            if (st) wiederherstellen(st); else zeichne();
             listeLaden();
         }
 
@@ -722,7 +799,9 @@
             eintragen(f);
         });
 
+        const gemerkt = standLesen(z.modus);
         zeichne();
+        if (gemerkt) wiederherstellen(gemerkt);
         listeLaden();
         return { z, start, spielerZug, joker, ende, modusWechsel, eintragen };
     }

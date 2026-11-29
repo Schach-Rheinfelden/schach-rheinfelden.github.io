@@ -37,7 +37,7 @@ Dieses Handbuch erklärt die Architektur der Website sowie alle Formatierungen, 
 20. [Bestenliste (`bestenliste.csv`)](#20-bestenliste-bestenlistecsv)
 21. [Online-Turniere auf Lichess (`online-turniere.csv`)](#21-online-turniere-auf-lichess-online-turnierecsv)
 22. [Live-Event von Lichess (`liveevent.link` in `info.csv`)](#22-live-event-von-lichess-liveeventlink-in-infocsv)
-23. [Taktik-Training (Taktik-Leiter)](#23-taktik-training-taktik-leiter)
+23. [Taktik-Training (Taktik-Leiter, Taktik-Sprint, Bestenliste)](#23-taktik-training-taktik-leiter-taktik-sprint-bestenliste)
 
 ---
 
@@ -68,7 +68,7 @@ Dieses Handbuch erklärt die Architektur der Website sowie alle Formatierungen, 
 │   ├── ot-hinweis.js     Countdown-Reiter fürs nächste Online-Turnier (auf allen anderen Seiten)
 │   ├── ot-live.js        Reiter für ein Live-Event von Lichess (z. B. WM) mit Brett
 │   ├── anmeldeliste.js   Live-Anmeldeliste (z. B. Freizeit-Arena)
-│   ├── taktik.js         Taktik-Training mit Rätseln von Lichess (Taktik-Leiter)
+│   ├── taktik.js         Taktik-Training mit Rätseln von Lichess (Leiter, Sprint, Bestenliste)
 │   └── chess.min.js      Schachregeln (chess.js, BSD-Lizenz) – nur für taktik.js
 │
 ├── data/                 Alle Inhalte als CSV (siehe unten)
@@ -943,25 +943,58 @@ Eingebunden in allen HTML-Dateien: `<script src="js/ot-live.js?v=6"></script>`.
 
 ---
 
-## 23. Taktik-Training (Taktik-Leiter)
+## 23. Taktik-Training (Taktik-Leiter, Taktik-Sprint, Bestenliste)
 
-Die Seite **Taktik-Training** (`index.html?page=taktik`, Zeile `taktik` in `pages.csv`) bietet Schachrätsel von Lichess – ohne Anmeldung, direkt im Browser. In der Zelle steht nur ein Platzhalter:
+Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik`):
 
-```html
-<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=1"></script>
-```
+| Seite | Zeile | Platzhalter in der Zelle |
+| :--- | :--- | :--- |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=6"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=6"></script>` |
+
+Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
+
+### Die zwei Modi
 
 **Taktik-Leiter** (wie *Puzzle Streak* auf Lichess):
-
-* Die Rätsel werden **stetig schwerer** – von etwa 1000 bis gegen 2800 Elo. Die Reihenfolge stammt von Lichess selbst (dieselbe Folge wie bei Puzzle Streak), sie wird nie leichter und hört nicht auf, schwerer zu werden. Ist eine ganze Folge gelöst, geht es mit dem schwersten Teil einer neuen weiter.
-* **Ein falscher Zug beendet die Runde.** Danach zeigt das Brett die richtige Lösung (z. B. „Richtig wäre Dxg2#“).
+* Die Rätsel werden **stetig schwerer** (etwa 1000 bis 2800 Elo) – es ist die Reihenfolge, die Lichess für Puzzle Streak verwendet. Nie leichter; nach einer ganzen Folge geht es mit dem schwersten Teil einer neuen weiter.
+* **Ein falscher Zug beendet die Runde**; danach zeigt das Brett die Lösung („Richtig wäre Dxg2# gewesen“).
 * **Einmal pro Runde** darf ein Zug übersprungen werden.
-* Beim letzten Zug zählt **jedes Matt**, auch wenn Lichess ein anderes kennt (wie auf Lichess).
-* Ziehen per **Antippen** (Figur, dann Zielfeld – mögliche Felder werden markiert) oder per **Ziehen** mit Maus oder Finger; bei der Umwandlung erscheint eine Auswahl.
-* Die **Bestleistung** merkt sich der Browser. Unten in der Seitenleiste stehen alle Rätsel der Runde mit ihrer Stärke, jeweils mit Link zum Rätsel auf Lichess.
 
-**Woher die Rätsel kommen:** Auf GitHub liegt keine Rätsel-Datei. Der Browser holt beim Start eine Folge von rund 150 Rätsel-Kennungen von Lichess (`/api/streak`) und dann jedes Rätsel einzeln (`/api/puzzle/<id>`, etwa 1 KB), immer zwei im Voraus. Bremst Lichess (zu viele Anfragen), erscheint ein Hinweis mit „Nochmal versuchen“.
+**Taktik-Sprint** (wie *Puzzle Storm* auf Lichess):
+* **3 Minuten** – die Uhr startet mit dem ersten Zug.
+* Die Rätsel werden doppelt so schnell schwerer (jedes zweite der Lichess-Folge).
+* **Fehler:** 10 Sekunden Abzug, Combo weg, weiter mit dem nächsten Rätsel.
+* **Combo-Bonus:** bei 5 / 12 / 20 / 30 richtigen in Folge +3 / +5 / +7 / +10 Sekunden, danach alle 10 weiteren nochmals +10.
+* Am Ende: gelöste Rätsel, Fehler, beste Combo, höchste erreichte Stärke.
 
-**Schachregeln:** `js/chess.min.js` (chess.js 1.4.0, BSD-Lizenz, Lizenztext in `rest/chess.js-LICENSE.txt`). Wird nur auf dieser Seite geladen.
+**Für beide:** Beim letzten Zug zählt jedes Matt (wie bei Lichess). Ziehen per Antippen (mögliche Felder werden markiert) oder mit Maus/Finger; Umwandlung mit Auswahl. Die eigene Bestleistung merkt sich der Browser.
 
-*Geplant:* Taktik-Sprint (3 Minuten gegen die Uhr) und eine Online-Bestenliste.
+**Woher die Rätsel kommen:** Auf GitHub liegt keine Rätsel-Datei. Der Browser holt von Lichess eine Folge von rund 150 Kennungen (`/api/streak`) und jedes Rätsel einzeln (`/api/puzzle/<id>`, etwa 1 KB), einige im Voraus. Bremst Lichess, erscheint „Nochmal versuchen“ – im Sprint hält dabei die Uhr an.
+
+### Bestenliste
+
+* **Unter dem Spiel:** Top 10 *Diesen Monat* und *Allzeit* für den gewählten Modus, mit Link zur ganzen Liste.
+* **Seite Taktik-Bestenliste:** Top 25, Monatsauswahl (auch frühere Monate), „Jetzt spielen →“.
+* Je Name zählt nur das beste Ergebnis; bei Gleichstand steht vorne, wer die Punkte zuerst erreicht hat. Jeder Eintrag zeigt das **Datum des Rekords**, beim Darüberfahren mit Uhrzeit.
+* **Eintragen:** Beim Game Over Name oder Spitzname (2–20 Zeichen) – der Browser merkt ihn sich. Gespeichert werden nur Name, Punkte, Datum und Spielangaben.
+
+**Wie die Bestenliste funktioniert (wie das Gästebuch):**
+* Das Blatt **`taktik-bestenliste`** im Sheet *ist* die Bestenliste – mit genau den Spalten der Datei `data/taktik-bestenliste.csv`, die die Website liest: `modus;monat;name;punkte;zeit`. Je Modus, Monat und Name gibt es **eine** Zeile mit dem besten Ergebnis; Einzelversuche werden nicht gespeichert.
+* **Ansehen** liest nur die Datei von GitHub – kein Aufruf bei Google, egal wie viele Besucher schauen.
+* **Eintragen** geht an das Apps Script: Es prüft, aktualisiert die Zeile (ein besseres Ergebnis ersetzt sie, ein schlechteres wird nur bestätigt: „dein Bestwert diesen Monat bleibt 24“) und lädt das Blatt **sofort selbst nach GitHub**. Bis GitHub Pages die neue Datei ausliefert (rund eine Minute), zeigt der Browser des Spielers seinen Eintrag schon selbst an.
+* Pro Spiel ruft die Seite das Skript nur zweimal auf (Startmarke, Eintrag).
+* Das Blatt lässt sich auch ganz normal mit dem GitHub-Upload im Sheet hochladen – es ergibt dieselbe Datei. Kein Sonderfall.
+
+**Einrichten (einmalig):** Die Bestenliste läuft im **selben Apps-Script-Projekt und unter derselben Web-App-Adresse wie das Kontaktformular** (`contact.formUrl` in `info.csv`) – es braucht keinen zweiten Link. Anleitung oben in `apps-script/Taktik.gs`, kurz:
+
+1. Im Apps-Script-Projekt eures Sheets eine Datei **Taktik** anlegen und `Taktik.gs` hineinkopieren.
+2. **Kontakt.gs** durch die neue Fassung ersetzen (sie leitet Anfragen der Bestenliste an Taktik.gs weiter).
+3. `taktikEinrichten` einmal ausführen (Berechtigungen zulassen) – es entsteht das Blatt **taktik-bestenliste**, und auf GitHub liegt `data/taktik-bestenliste.csv` (noch leer). Für den Upload nutzt das Skript Token und Repository aus `Sync.gs`.
+4. *Bereitstellen → Bereitstellungen verwalten → Stift → Neue Version.* Die URL bleibt gleich.
+
+Bis dahin läuft das Spiel ohne Bestenliste (nur mit der Bestleistung im Browser). Eine eigene Adresse ist trotzdem möglich: `taktik.highscoreUrl;…` im Infoblatt hat Vorrang vor `contact.formUrl`.
+
+**Schutz vor Schummeln** (ganz verhindern lässt es sich ohne eigenen Server nicht): Jedes Spiel holt eine einmalige Startmarke; die Zeit seit dem Start muss zu den Punkten passen; die Kennungen der gelösten Rätsel werden mitgeschickt und geprüft; Namen laufen durch einen Wortfilter (`VERBOTEN` in `Taktik.gs`, erweiterbar); höchstens 30 Einträge pro Minute. **Aufräumen:** Die Zeile im Blatt „taktik-bestenliste“ löschen und das Blatt wie gewohnt hochladen (oder `taktikVeroeffentlichen` ausführen) – nach rund einer Minute ist der Eintrag von der Website verschwunden.
+
+**Schachregeln:** `js/chess.min.js` (chess.js 1.4.0, BSD-Lizenz, Lizenztext in `rest/chess.js-LICENSE.txt`). Wird nur auf den Taktik-Seiten geladen.

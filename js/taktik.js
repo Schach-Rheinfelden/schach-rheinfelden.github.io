@@ -1,33 +1,57 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   Taktik-Leiter (und spaeter Taktik-Sprint) - Raetsel von Lichess
+   Taktik-Training: Taktik-Leiter und Taktik-Sprint - Raetsel von Lichess
    ═══════════════════════════════════════════════════════════════════════
  * Seite: in der pages-Zelle nur ein Platzhalter
- *     <div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=1"></script>
+ *     <div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=6"></script>
+ * (data-modus = Modus beim Oeffnen: "leiter" oder "sprint"; oben kann man wechseln)
  *
  * WOHER DIE RAETSEL KOMMEN
  *   Lichess liefert ohne Login unter /api/streak eine frische Folge von rund
  *   150 Raetsel-Kennungen, deren Schwierigkeit stetig steigt (etwa 1000 bis
- *   2800) - genau die Folge, die Lichess fuer "Puzzle Streak" benutzt. Die
- *   Raetsel selbst holt der Browser einzeln (/api/puzzle/<id>, je ~1 KB) und
- *   laedt immer zwei voraus. Auf GitHub liegt also keine Raetsel-Datei.
- *   Die Raetsel werden darum nie leichter und hoeren nicht auf, schwerer
- *   zu werden. Ist eine Folge durchgespielt, geht es mit dem schwersten
- *   Teil einer neuen Folge weiter.
+ *   2800) - die Folge von Lichess "Puzzle Streak". Die Raetsel selbst holt der
+ *   Browser einzeln (/api/puzzle/<id>, je ~1 KB) und laedt einige voraus.
+ *   Auf GitHub liegt keine Raetsel-Datei.
  *
- * REGELN (wie bei Lichess)
- *   - Ein falscher Zug beendet die Leiter; danach wird die Loesung gezeigt.
- *   - Einmal pro Runde darf ein Zug uebersprungen werden.
- *   - Beim letzten Zug zaehlt jedes Matt, auch wenn Lichess ein anderes kennt.
+ * TAKTIK-LEITER (wie Lichess Puzzle Streak)
+ *   - Immer schwerer, nie leichter. Ein falscher Zug beendet die Runde,
+ *     danach wird die Loesung gezeigt. Einmal pro Runde: Zug ueberspringen.
+ * TAKTIK-SPRINT (wie Lichess Puzzle Storm)
+ *   - 3 Minuten; die Uhr startet mit dem ersten Zug. Jede zweite Kennung der
+ *     Folge - die Raetsel werden also doppelt so schnell schwerer.
+ *   - Fehler: 10 Sekunden Abzug, Combo weg, weiter mit dem naechsten Raetsel.
+ *   - Combo-Bonus: bei 5 / 12 / 20 / 30 richtigen in Folge +3 / +5 / +7 / +10 s,
+ *     danach alle 10 weiteren nochmals +10 s.
+ * Beide: Beim letzten Zug zaehlt jedes Matt (wie bei Lichess).
  *
- * Schachregeln: chess.js (js/chess.min.js, BSD-Lizenz) - wird erst
- * geladen, wenn die Seite das Spiel enthaelt.
+ * BESTENLISTE (optional)
+ *   ANSEHEN: aus data/taktik-bestenliste.csv auf GitHub (wie das Gaestebuch) -
+ *   kein Aufruf bei Google, egal wie viele Besucher schauen.
+ *   EINTRAGEN: ueber dieselbe Web-App wie das Kontaktformular (contact.formUrl
+ *   in info.csv; apps-script/Taktik.gs + Kontakt.gs; eigene Adresse ginge mit
+ *   taktik.highscoreUrl). Das Skript prueft, speichert und schreibt die CSV
+ *   sofort neu; bis GitHub Pages sie ausliefert (~1 Min.), zeigt der Browser
+ *   den eigenen Eintrag schon selbst an. Mit Eintrag: Name beim Game Over,
+ *   Listen "Diesen Monat" und "Allzeit" (Top 10) je Modus unter dem Spiel.
+ *   Eigene Seite mit Top 25 und frueheren Monaten:
+ *     <div class="taktik-bestenliste"></div><script src="js/taktik.js?v=6"></script>
+ *
+ * Schachregeln: chess.js (js/chess.min.js, BSD-Lizenz) - wird erst geladen,
+ * wenn die Seite das Spiel enthaelt.
  */
 (function () {
     'use strict';
 
     const API = 'https://lichess.org/api/';
     const CHESS_JS = 'js/chess.min.js?v=1';
-    const BEST = 'taktik-leiter-best';
+    const NAME_SPEICHER = 'taktik-name';
+    const SEITE_SPIEL = 'index.html?page=taktik';
+    const SEITE_LISTE = 'index.html?page=taktik-bestenliste';
+    const MODI = {
+        leiter: { titel: 'Taktik-Leiter', schritt: 1, vorrat: 2, best: 'taktik-leiter-best',
+            regel: 'Löse Rätsel, die immer schwerer werden. <b>Ein Fehler beendet die Runde.</b> Einmal darfst du einen Zug überspringen.' },
+        sprint: { titel: 'Taktik-Sprint', schritt: 2, vorrat: 4, best: 'taktik-sprint-best', dauer: 180000, strafe: 10000,
+            regel: '<b>3 Minuten</b> – löse so viele Rätsel wie möglich. Die Uhr startet mit deinem ersten Zug. Ein Fehler kostet 10 Sekunden, viele richtige in Folge bringen Bonuszeit.' }
+    };
 
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const warte = ms => new Promise(r => setTimeout(r, ms));
@@ -35,6 +59,9 @@
     const schreiben = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* gesperrt */ } };
     const DEUTSCH = { K: 'K', Q: 'D', R: 'T', B: 'L', N: 'S' };
     const sanDeutsch = san => String(san || '').replace(/^[KQRBN]/, b => DEUTSCH[b]).replace(/=([QRBN])/, (_, b) => '=' + DEUTSCH[b]);
+    const uhr = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    /** Combo-Bonus wie bei Lichess Storm (Sekunden). */
+    const bonusFuer = c => c === 5 ? 3 : c === 12 ? 5 : c === 20 ? 7 : c === 30 ? 10 : (c > 30 && c % 10 === 0 ? 10 : 0);
 
     /* Figuren wie auf der Online-Turnierseite (klassischer Turnierstil). */
     const FIG = {
@@ -78,68 +105,163 @@
     }
     function raetsel(d) {
         const p = d.puzzle || {};
-        return { id: p.id, rating: p.rating || 0, fen: p.fen, letzterZug: p.lastMove || '', loesung: p.solution || [], themen: p.themes || [],
-            link: 'https://lichess.org/training/' + p.id };
+        return { id: p.id, rating: p.rating || 0, fen: p.fen, letzterZug: p.lastMove || '', loesung: p.solution || [], link: 'https://lichess.org/training/' + p.id };
     }
 
-    /** Folge wie Lichess "Puzzle Streak": aufsteigend schwer, einzeln nachgeladen. */
-    function Quelle() {
+    /** Folge wie Lichess "Puzzle Streak": aufsteigend schwer, einzeln nachgeladen.
+        schritt 2 = jede zweite Kennung (fuer den Sprint: schneller schwerer). */
+    function Quelle(schritt, vorratN) {
         let ids = [], pos = 0;
         const vorrat = new Map();
-        async function folge(ersteFolge) {
+        async function folge(erste) {
             const d = await json(API + 'streak');
-            ids = String(d.streak || '').split(/\s+/).filter(Boolean);
+            ids = String(d.streak || '').split(/\s+/).filter(Boolean).filter((_, i) => i % schritt === 0);
             if (!ids.length) throw new LichessFehler('Lichess hat keine Rätsel geliefert.', 0);
-            // Weiter oben einsteigen, wenn schon eine ganze Folge geloest ist - nie wieder leichter.
-            pos = ersteFolge ? 0 : Math.max(0, ids.length - 30);
-            if (d.puzzle && d.puzzle.fen && d.puzzle.id === ids[0] && pos === 0) vorrat.set(ids[0], Promise.resolve(raetsel(d)));
+            // Nach einer ganzen Folge weiter oben einsteigen - nie wieder leichter.
+            pos = erste ? 0 : Math.max(0, ids.length - Math.ceil(30 / schritt));
         }
         function holen(id) {
             if (!vorrat.has(id)) {
                 const v = json(API + 'puzzle/' + id).then(raetsel);
-                v.catch(() => vorrat.delete(id));   // Fehler nicht merken - spaeter neu versuchen
+                v.catch(() => vorrat.delete(id));
                 vorrat.set(id, v);
             }
             return vorrat.get(id);
         }
-        function vorladen() { ids.slice(pos, pos + 2).forEach(id => { holen(id).catch(() => {}); }); }
+        function vorladen() { ids.slice(pos, pos + vorratN).forEach(id => { holen(id).catch(() => {}); }); }
         return {
             async start() { vorrat.clear(); await folge(true); },
             async naechstes() {
                 if (pos >= ids.length) await folge(false);
                 const id = ids[pos];
-                const r = await holen(id);   // Fehler: pos bleibt - derselbe Versuch nochmal
+                const r = await holen(id);
                 pos++;
                 vorrat.delete(id);
                 vorladen();
                 return r;
-            },
-            vorladen
+            }
         };
+    }
+
+    /* ── Bestenliste (Apps Script, Adresse aus info.csv) ──────────── */
+    let bestenlisteUrl = null;
+    async function bestenlisteAdresse() {
+        if (bestenlisteUrl !== null) return bestenlisteUrl;
+        bestenlisteUrl = '';
+        try {
+            const url = 'data/info.csv';
+            const r = window.fetchCSVSource ? await window.fetchCSVSource(url) : await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+            if (r && r.ok) {
+                const text = window.fetchTextWithEncoding ? await window.fetchTextWithEncoding(r) : await r.text();
+                const zeilen = typeof parseCSVShared === 'function' ? parseCSVShared(text) : String(text).split(/\r?\n/).map(z => z.split(';'));
+                const wert = k => { const z = zeilen.find(x => String(x[0] || '').trim().toLowerCase() === k); return z ? String(z[1] || '').trim() : ''; };
+                // Eigene Adresse, sonst die des Kontaktformulars (gleiches Apps-Script-Projekt).
+                const u = wert('taktik.highscoreurl') || wert('contact.formurl');
+                if (/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) bestenlisteUrl = u;
+            }
+        } catch (e) { /* ohne Bestenliste weiter */ }
+        return bestenlisteUrl;
+    }
+    async function bestenlisteHolen(aktion, modus, extra) {
+        const url = await bestenlisteAdresse();
+        if (!url) return null;
+        const r = await fetch(url + '?aktion=' + aktion + '&modus=' + encodeURIComponent(modus) + (extra || '') + '&t=' + Date.now());
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        // Antwortet das Skript nur mit Text (Taktik.gs fehlt noch): wie "nicht eingerichtet".
+        let d;
+        try { d = await r.json(); } catch (e) { bestenlisteUrl = ''; return null; }
+        if (!d || typeof d !== 'object' || (d.ok !== true && d.ok !== false)) { bestenlisteUrl = ''; return null; }
+        return d;
+    }
+    async function bestenlisteEintragen(daten) {
+        const url = await bestenlisteAdresse();
+        if (!url) throw new Error('Keine Bestenliste eingerichtet.');
+        // Ohne eigenen Content-Type: "einfache" Anfrage (text/plain), die Apps Script annimmt.
+        const r = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({ aktion: 'eintragen' }, daten)) });
+        return r.json();
+    }
+    /* ── Ranglisten aus data/taktik-bestenliste.csv ─────────────────── */
+    const LISTE_CSV = 'data/taktik-bestenliste.csv';
+    const MONATSNAMEN = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    const zwei = n => String(n).padStart(2, '0');
+    const monatJetzt = () => { const d = new Date(); return d.getFullYear() + '-' + zwei(d.getMonth() + 1); };
+    const monatName = m => MONATSNAMEN[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4);
+    let rangVersprechen = null;
+    const eigeneEintraege = [];   // gerade eingetragen, aber auf GitHub noch nicht sichtbar
+    function rangLaden(neu) {
+        if (!rangVersprechen || neu) rangVersprechen = (async () => {
+            try {
+                const r = window.fetchCSVSource ? await window.fetchCSVSource(LISTE_CSV) : await fetch(LISTE_CSV + '?t=' + Date.now(), { cache: 'no-store' });
+                if (!r || !r.ok) return null;
+                const text = window.fetchTextWithEncoding ? await window.fetchTextWithEncoding(r) : await r.text();
+                const zeilen = typeof parseCSVShared === 'function' ? parseCSVShared(text) : String(text).split(/\r?\n/).filter(Boolean).map(z => z.split(';'));
+                if (!zeilen.length) return [];
+                const kopf = zeilen[0].map(h => String(h || '').trim().toLowerCase());
+                const i = k => kopf.indexOf(k);
+                if (i('modus') < 0 || i('name') < 0 || i('punkte') < 0) return null;
+                return zeilen.slice(1).map(z => ({ modus: String(z[i('modus')] || '').trim(), monat: String(z[i('monat')] || '').trim(), name: String(z[i('name')] || '').trim(),
+                    punkte: Number(z[i('punkte')]) || 0, zeit: String(z[i('zeit')] || '').trim() })).filter(e => e.name && e.punkte > 0);
+            } catch (e) { return null; }
+        })();
+        return rangVersprechen;
+    }
+    /** Monat und Allzeit fuer einen Modus: je Name das beste, bei Gleichstand das fruehere. */
+    function auswerten(zeilen, modus, monatWahl, top) {
+        const alle = (zeilen || []).concat(eigeneEintraege).filter(e => e.modus === modus);
+        const jetzt = monatJetzt(), monat = /^\d{4}-\d{2}$/.test(monatWahl || '') ? monatWahl : jetzt;
+        const beste = liste => {
+            const je = new Map();
+            liste.forEach(e => { const k = e.name.toLowerCase(), a = je.get(k); if (!a || e.punkte > a.punkte || (e.punkte === a.punkte && e.zeit < a.zeit)) je.set(k, e); });
+            return [...je.values()].sort((a, b) => b.punkte - a.punkte || (a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : 0));
+        };
+        const form = e => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(e.zeit) || /^(\d{4})-(\d{2})-(\d{2})/.exec(e.zeit);
+            return { name: e.name, punkte: e.punkte, datum: m ? m[3] + '.' + m[2] + '.' + m[1] : '', uhrzeit: m && m[4] ? m[4] + ':' + m[5] : '' }; };
+        const monate = [...new Set(alle.map(e => e.monat).filter(m => /^\d{4}-\d{2}$/.test(m)).concat([jetzt]))].sort().reverse();
+        return { ok: true, monatSchluessel: monat, monatName: monatName(monat), aktuell: monat === jetzt, monate: monate.map(m => ({ wert: m, name: monatName(m) })),
+            monat: beste(alle.filter(e => e.monat === monat)).slice(0, top).map(form), allzeit: beste(alle).slice(0, top).map(form) };
+    }
+
+
+    /** Eine Rangliste (fuer Spielseite und Bestenlisten-Seite). */
+    function listeHtml(ueber, liste, hervor) {
+        return '<div class="tk-liste"><h4>' + ueber + '</h4>'
+            + (liste && liste.length ? '<ol>' + liste.map((e, i) => '<li' + (hervor && e.name.toLowerCase() === hervor.name.toLowerCase() && e.punkte === hervor.punkte ? ' class="du"' : '')
+                + (e.datum ? ' title="' + esc('aufgestellt am ' + e.datum + (e.uhrzeit ? ' um ' + e.uhrzeit : '')) + '"' : '') + '>'
+                + '<span class="tk-platz">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + '.') + '</span>'
+                + '<span class="tk-name">' + esc(e.name) + '</span>'
+                + (e.datum ? '<small>' + esc(e.datum) + '</small>' : '')
+                + '<b>' + e.punkte + '</b></li>').join('') + '</ol>'
+                : '<p class="tk-leer">' + (liste ? 'Noch keine Einträge – sei die oder der Erste!' : 'Wird geladen …') + '</p>') + '</div>';
     }
 
     /* ── Ein Spiel ───────────────────────────────────────────────────── */
     function Spiel(wurzel) {
-        const quelle = Quelle();
-        let Chess = null;
+        let Chess = null, quelle = null, uhrTakt = null;
         const z = {
+            modus: MODI[wurzel.dataset.modus] ? wurzel.dataset.modus : 'leiter',
             phase: 'start', punkte: 0, joker: 1, r: null, chess: null, schritt: 0, seite: 'w',
-            wahl: null, ziele: [], markiert: {}, verlauf: [], hoechste: 0, meldung: '', meldungArt: '', loesungSan: '', umwandlung: null, sperre: false
+            wahl: null, ziele: [], markiert: {}, verlauf: [], geloest: [], hoechste: 0, meldung: '', meldungArt: '',
+            loesungSan: '', umwandlung: null, sperre: false, neuerRekord: false, token: null, lauf: 0,
+            // Sprint
+            laeuft: false, zeitEnde: 0, rest: 0, combo: 0, besteCombo: 0, fehler: 0, bonus: null,
+            eintrag: null, listen: {}
         };
+        const M = () => MODI[z.modus];
 
-        wurzel.innerHTML = '<div class="tk-spiel">'
+        wurzel.innerHTML = '<div class="tk-modi" role="tablist" aria-label="Spielart">'
+            + Object.keys(MODI).map(k => '<button type="button" role="tab" class="tk-modus" data-tk-modus="' + k + '">' + MODI[k].titel + '</button>').join('') + '</div>'
+            + '<div class="tk-spiel">'
             + '<div class="tk-brett-spalte"><div class="tk-brett-rahmen"><div class="tk-brett" data-tk="brett" aria-label="Schachbrett"></div>'
             + '<div class="tk-ueber" data-tk="ueber"></div></div></div>'
-            + '<aside class="tk-seite glass-card" data-tk="seite"></aside></div>';
+            + '<aside class="tk-seite glass-card" data-tk="seite"></aside></div>'
+            + '<section class="tk-bestenliste glass-card" data-tk="liste" hidden></section>';
         const $ = k => wurzel.querySelector('[data-tk="' + k + '"]');
         const brett = $('brett');
 
-        /* ── Brett zeichnen ──────────────────────────────────────────── */
+        /* ── Brett ───────────────────────────────────────────────────── */
         function feldName(r, c) { return 'abcdefgh'[c] + (8 - r); }
         function zeichneBrett() {
-            const ch = z.chess;
-            const gedreht = z.seite === 'b';
-            const zielSet = new Set(z.ziele);
+            const ch = z.chess, gedreht = z.seite === 'b', zielSet = new Set(z.ziele);
             const schach = ch && ch.inCheck() ? ch.turn() : null;
             let html = '';
             for (let vi = 0; vi < 8; vi++) for (let vj = 0; vj < 8; vj++) {
@@ -161,16 +283,14 @@
             brett.classList.toggle('tk-aktiv', z.phase === 'spiel' && !z.sperre);
         }
         function feldEl(sq) { return brett.querySelector('[data-sq="' + sq + '"]'); }
-        /** Figur sichtbar von "von" nach "nach" gleiten lassen (nach dem Zeichnen). */
         function gleiten(von, nach) {
             const a = feldEl(von), b = feldEl(nach);
             const fig = b && b.querySelector('.ot-figur');
-            if (!a || !fig || window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            const dx = a.offsetLeft - b.offsetLeft, dy = a.offsetTop - b.offsetTop;
+            if (!a || !fig || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
             fig.style.transition = 'none';
-            fig.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+            fig.style.transform = 'translate(' + (a.offsetLeft - b.offsetLeft) + 'px,' + (a.offsetTop - b.offsetTop) + 'px)';
             fig.getBoundingClientRect();
-            fig.style.transition = 'transform .28s ease';
+            fig.style.transition = 'transform ' + (z.modus === 'sprint' ? '.16s' : '.28s') + ' ease';
             fig.style.transform = '';
         }
         function markiereZug(uci, art) {
@@ -179,87 +299,165 @@
         }
 
         /* ── Seitenleiste ────────────────────────────────────────────── */
+        function bestleistung() { return (lesen(M().best) || {}).punkte || 0; }
+        function restMs() { return z.laeuft ? z.zeitEnde - Date.now() : (z.phase === 'ende' ? 0 : (z.rest || M().dauer)); }
         function zeichneSeite() {
-            const best = (lesen(BEST) || {}).punkte || 0;
+            const best = bestleistung(), sprint = z.modus === 'sprint';
             const farbe = z.seite === 'w' ? 'Weiss' : 'Schwarz';
-            let html = '<div class="tk-kopf"><small>Rätsel von Lichess</small><h2>Taktik-Leiter</h2></div>'
-                + '<div class="tk-zahlen"><div><b data-tk="punkte">' + z.punkte + '</b><span>gelöst</span></div>'
-                + '<div><b>' + Math.max(best, z.phase === 'ende' ? z.punkte : 0) + '</b><span>Bestleistung</span></div></div>';
+            let html = '<div class="tk-kopf"><small>Rätsel von Lichess</small><h2>' + M().titel + '</h2></div>';
+            if (sprint) {
+                const rest = restMs();
+                html += '<div class="tk-uhr' + (z.laeuft && rest < 30000 ? ' knapp' : '') + (z.laeuft ? '' : ' steht') + '" role="timer" aria-live="off"><span data-tk="uhr">' + uhr(rest) + '</span>'
+                    + (z.bonus ? '<em class="tk-bonus ' + (z.bonus > 0 ? 'plus' : 'minus') + '">' + (z.bonus > 0 ? '+' : '−') + Math.abs(z.bonus) + ' s</em>' : '') + '</div>';
+            }
+            html += '<div class="tk-zahlen"><div><b>' + z.punkte + '</b><span>gelöst</span></div>'
+                + (sprint ? '<div><b>' + z.combo + '</b><span>Combo</span></div>' : '<div><b>' + Math.max(best, z.phase === 'ende' ? z.punkte : 0) + '</b><span>Bestleistung</span></div>') + '</div>';
+            if (sprint) html += '<p class="tk-klein">Bestleistung: <b>' + Math.max(best, z.phase === 'ende' ? z.punkte : 0) + '</b>' + (z.fehler ? ' · Fehler: ' + z.fehler : '') + '</p>';
             if (z.phase === 'spiel' || z.phase === 'laden') {
-                html += '<div class="tk-zug ' + z.seite + '"><span class="tk-farbe ' + z.seite + '" aria-hidden="true"></span>'
-                    + '<span>' + (z.phase === 'laden' ? 'Nächstes Rätsel …' : 'Du spielst <b>' + farbe + '</b> – finde den besten Zug.') + '</span></div>';
+                html += '<div class="tk-zug"><span class="tk-farbe ' + z.seite + '" aria-hidden="true"></span><span>'
+                    + (z.phase === 'laden' ? 'Nächstes Rätsel …' : 'Du spielst <b>' + farbe + '</b> – finde den besten Zug.') + '</span></div>';
+                if (sprint && !z.laeuft && z.phase === 'spiel') html += '<p class="tk-klein">Die Uhr startet mit deinem ersten Zug.</p>';
             }
             if (z.meldung) html += '<div class="tk-meldung ' + z.meldungArt + '" role="status">' + z.meldung + '</div>';
-            if (z.phase === 'spiel' || z.phase === 'laden') {
+            if (!sprint && (z.phase === 'spiel' || z.phase === 'laden')) {
                 html += '<button type="button" class="ot-knopf tk-joker" data-tk-aktion="joker"' + (z.joker && z.phase === 'spiel' && !z.sperre ? '' : ' disabled') + '>'
                     + '⤼ Zug überspringen <small>(' + z.joker + '× übrig)</small></button>';
             }
             if (z.phase === 'ende') {
                 html += '<div class="tk-knoepfe"><button type="button" class="btn btn-primary" data-tk-aktion="start">Nochmal</button>'
-                    + (z.r ? '<a class="ot-knopf" href="' + esc(z.r.link) + '" target="_blank" rel="noopener">Rätsel auf Lichess ↗</a>' : '') + '</div>';
+                    + (z.r && !sprint ? '<a class="ot-knopf" href="' + esc(z.r.link) + '" target="_blank" rel="noopener">Rätsel auf Lichess ↗</a>' : '') + '</div>';
             }
             if (z.verlauf.length) {
-                html += '<div class="tk-verlauf" aria-label="Gelöste Rätsel">' + z.verlauf.map(v => '<a class="tk-chip ' + (v.ok ? 'ok' : 'falsch') + '" href="' + esc('https://lichess.org/training/' + v.id)
+                html += '<div class="tk-verlauf" aria-label="Rätsel dieser Runde">' + z.verlauf.map(v => '<a class="tk-chip ' + (v.ok ? 'ok' : 'falsch') + '" href="' + esc('https://lichess.org/training/' + v.id)
                     + '" target="_blank" rel="noopener" title="' + esc('Rätsel ' + v.id + ' · Stärke ' + v.rating) + '">' + v.rating + '</a>').join('') + '</div>';
             }
-            html += '<p class="tk-fuss">Rätsel und Reihenfolge: <a href="https://lichess.org/streak" target="_blank" rel="noopener">lichess.org</a> · kein Login nötig</p>';
+            html += '<p class="tk-fuss">Rätsel und Reihenfolge: <a href="https://lichess.org/' + (sprint ? 'storm' : 'streak') + '" target="_blank" rel="noopener">lichess.org</a> · kein Login nötig</p>';
             $('seite').innerHTML = html;
         }
+        function zeichneUhr() {
+            const u = $('uhr');
+            if (!u) return;
+            const rest = restMs();
+            u.textContent = uhr(rest);
+            u.parentNode.classList.toggle('knapp', z.laeuft && rest < 30000);
+        }
 
+        function eintragFormular() {
+            if (!z.eintrag || z.punkte <= 0) return '';
+            const e = z.eintrag;
+            if (e.fertig) return '<div class="tk-eintrag fertig" role="status">' + e.meldung + '</div>';
+            return '<form class="tk-eintrag" data-tk="eintrag"><label for="tk-name-' + z.lauf + '">In die Bestenliste eintragen</label>'
+                + '<div class="tk-eintrag-reihe"><input id="tk-name-' + z.lauf + '" name="spielername" maxlength="20" autocomplete="nickname" placeholder="Name oder Spitzname" value="' + esc(lesen(NAME_SPEICHER) || '') + '" required>'
+                + '<button type="submit" class="btn btn-primary"' + (e.laeuft ? ' disabled' : '') + '>' + (e.laeuft ? '…' : 'Eintragen') + '</button></div>'
+                + (e.meldung ? '<p class="tk-eintrag-fehler" role="alert">' + e.meldung + '</p>' : '')
+                + '<small>Gespeichert werden nur Name, Punkte und Datum.</small></form>';
+        }
         function zeichneUeber() {
             const u = $('ueber');
             if (z.phase === 'start') {
                 u.className = 'tk-ueber an';
-                u.innerHTML = '<div class="tk-ueber-karte"><h3>Taktik-Leiter</h3>'
-                    + '<p>Löse Rätsel, die immer schwerer werden. <b>Ein Fehler beendet die Runde.</b> Einmal darfst du einen Zug überspringen.</p>'
+                u.innerHTML = '<div class="tk-ueber-karte"><h3>' + M().titel + '</h3><p>' + M().regel + '</p>'
                     + '<button type="button" class="btn btn-primary" data-tk-aktion="start">Los geht’s</button></div>';
             } else if (z.phase === 'fehler') {
                 u.className = 'tk-ueber an';
                 u.innerHTML = '<div class="tk-ueber-karte"><p>' + esc(z.fehlertext) + '</p>'
                     + '<button type="button" class="btn btn-primary" data-tk-aktion="weiter">Nochmal versuchen</button></div>';
             } else if (z.phase === 'ende') {
-                const best = (lesen(BEST) || {}).punkte || 0;
+                const sprint = z.modus === 'sprint';
                 u.className = 'tk-ueber an tk-ende';
-                u.innerHTML = '<div class="tk-ueber-karte"><h3>' + z.punkte + ' ' + (z.punkte === 1 ? 'Rätsel' : 'Rätsel') + ' gelöst</h3>'
-                    + (z.neuerRekord ? '<p class="tk-rekord">Neue Bestleistung!</p>' : '<p>Bestleistung: ' + best + '</p>')
-                    + (z.loesungSan ? '<p>Richtig wäre <b>' + esc(z.loesungSan) + '</b> gewesen.</p>' : '')
+                u.innerHTML = '<div class="tk-ueber-karte">' + (sprint ? '<p class="tk-zeit-um">Zeit ist um!</p>' : '')
+                    + '<h3>' + z.punkte + ' Rätsel gelöst</h3>'
+                    + (z.neuerRekord ? '<p class="tk-rekord">Neue Bestleistung!</p>' : '<p>Bestleistung: ' + bestleistung() + '</p>')
+                    + (sprint ? '<p class="tk-statistik">Fehler: ' + z.fehler + ' · beste Combo: ' + z.besteCombo + (z.hoechste ? ' · bis Stärke ' + z.hoechste : '') + '</p>' : '')
+                    + (!sprint && z.loesungSan ? '<p>Richtig wäre <b>' + esc(z.loesungSan) + '</b> gewesen.</p>' : '')
+                    + eintragFormular()
                     + '<button type="button" class="btn btn-primary" data-tk-aktion="start">Nochmal</button>'
-                    + '<button type="button" class="tk-ueber-zu" data-tk-aktion="stellung">Stellung ansehen</button></div>';
+                    + (!sprint ? '<button type="button" class="tk-ueber-zu" data-tk-aktion="stellung">Stellung ansehen</button>' : '') + '</div>';
             } else { u.className = 'tk-ueber'; u.innerHTML = ''; }
         }
-        function zeichne() { zeichneBrett(); zeichneSeite(); zeichneUeber(); }
+        function zeichneModi() {
+            wurzel.querySelectorAll('[data-tk-modus]').forEach(b => {
+                const an = b.dataset.tkModus === z.modus;
+                b.classList.toggle('aktiv', an);
+                b.setAttribute('aria-selected', String(an));
+            });
+        }
+        function zeichne() { zeichneModi(); zeichneBrett(); zeichneSeite(); zeichneUeber(); }
         function melde(text, art) { z.meldung = text; z.meldungArt = art || ''; zeichneSeite(); }
 
+        /* ── Bestenliste unter dem Spiel ─────────────────────────────── */
+        async function listeLaden(neu) {
+            const modus = z.modus, el = $('liste');
+            const zeilen = await rangLaden(neu);
+            // Datei noch nicht da und kein Bestenlisten-Skript: Bereich verbergen.
+            if (zeilen === null && !z.token) { el.hidden = true; return; }
+            el.hidden = false;
+            if (modus === z.modus) zeichneListe(modus, auswerten(zeilen, modus, '', 10));
+        }
+        function zeichneListe(modus, d) {
+            const el = $('liste'), titel = MODI[modus].titel;
+            const hervor = z.eintrag && z.eintrag.fertig ? z.eintrag : null;
+            el.innerHTML = '<div class="tk-liste-kopf"><h3>🏆 Bestenliste · ' + titel + '</h3><a class="ot-knopf" href="' + SEITE_LISTE + '&modus=' + modus + '">Ganze Bestenliste →</a></div>'
+                + (d && d.ok === false ? '<p class="tk-leer">Die Bestenliste ist gerade nicht erreichbar.</p>'
+                    : '<div class="tk-listen">' + listeHtml('Diesen Monat' + (d && d.monatName ? ' <small>' + esc(d.monatName) + '</small>' : ''), d && d.monat, hervor)
+                    + listeHtml('Allzeit', d && d.allzeit, hervor) + '</div>');
+        }
+
         /* ── Ablauf ──────────────────────────────────────────────────── */
+        function uhrStopp() { if (uhrTakt) { clearInterval(uhrTakt); uhrTakt = null; } }
+        function uhrStart() {
+            uhrStopp();
+            uhrTakt = setInterval(() => {
+                if (!z.laeuft) return;
+                if (Date.now() >= z.zeitEnde) { ende(); return; }
+                zeichneUhr();
+            }, 200);
+        }
         async function start() {
-            Object.assign(z, { phase: 'laden', punkte: 0, joker: 1, verlauf: [], hoechste: 0, meldung: '', loesungSan: '', neuerRekord: false, markiert: {}, wahl: null, ziele: [] });
+            uhrStopp();
+            z.lauf++;
+            Object.assign(z, { phase: 'laden', punkte: 0, joker: 1, verlauf: [], geloest: [], hoechste: 0, meldung: '', loesungSan: '', neuerRekord: false,
+                markiert: {}, wahl: null, ziele: [], laeuft: false, zeitEnde: 0, rest: 0, combo: 0, besteCombo: 0, fehler: 0, bonus: null, eintrag: null, token: null, r: null, chess: null });
             zeichne();
+            const lauf = z.lauf;
+            // Startmarke fuer die Bestenliste (darf scheitern - dann eben ohne Eintrag).
+            bestenlisteHolen('start', z.modus).then(d => { if (lauf === z.lauf && d && d.ok) { z.token = d.token; if ($('liste').hidden) listeLaden(); } }).catch(() => {});
             try {
                 Chess = await chessLaden();
+                quelle = Quelle(M().schritt, M().vorrat);
                 await quelle.start();
+                if (lauf !== z.lauf) return;
                 await naechstes();
             } catch (e) { fehler(e); }
         }
         async function naechstes() {
+            const lauf = z.lauf;
             z.phase = 'laden'; z.wahl = null; z.ziele = [];
             zeichneSeite();
             let r;
-            try { r = await quelle.naechstes(); } catch (e) { return fehler(e); }
+            try { r = await quelle.naechstes(); } catch (e) { if (lauf === z.lauf) fehler(e); return; }
+            if (lauf !== z.lauf || z.phase !== 'laden') return;   // inzwischen neu gestartet oder Zeit um
             z.r = r; z.chess = new Chess(r.fen); z.schritt = 0; z.seite = z.chess.turn();
             z.hoechste = Math.max(z.hoechste, r.rating);
             markiereZug(r.letzterZug, 'letzter');
-            z.phase = 'spiel'; z.sperre = false; z.meldung = '';
+            z.phase = 'spiel'; z.sperre = false;
+            if (z.modus === 'leiter') z.meldung = '';
             zeichne();
             if (r.letzterZug) gleiten(r.letzterZug.slice(0, 2), r.letzterZug.slice(2, 4));
         }
         function fehler(e) {
+            // Sprint: Uhr anhalten, solange Lichess nicht liefert.
+            if (z.laeuft) { z.rest = z.zeitEnde - Date.now(); z.laeuft = false; uhrStopp(); z.pausiert = true; }
             z.phase = 'fehler';
             z.fehlertext = e && e.status === 429 ? 'Lichess bittet um eine kurze Pause (zu viele Anfragen). Bitte in einer Minute nochmal versuchen.'
                 : (e && e.message ? e.message + ' ' : '') + 'Bitte gleich nochmal versuchen.';
             zeichneUeber();
         }
+        function weiter() {
+            if (z.pausiert) { z.pausiert = false; z.laeuft = true; z.zeitEnde = Date.now() + z.rest; uhrStart(); }
+            if (z.chess && quelle) naechstes(); else start();
+        }
 
-        /** Ein Zug auf dem Brett (uci, z. B. "e2e4" oder "e7e8q") - liefert den chess.js-Zug oder null. */
         function ziehe(uci) {
             try { return z.chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined }); }
             catch (e) { return null; }
@@ -269,19 +467,24 @@
             if (z.phase !== 'spiel' || z.sperre) return;
             const erwartet = z.r.loesung[z.schritt];
             const zug = ziehe(uci);
-            if (!zug) { z.wahl = null; z.ziele = []; zeichneBrett(); return; }     // illegal: einfach abwaehlen
+            if (!zug) { z.wahl = null; z.ziele = []; zeichneBrett(); return; }
+            if (z.modus === 'sprint' && !z.laeuft) {   // Uhr startet mit dem ersten Zug
+                z.laeuft = true; z.zeitEnde = Date.now() + M().dauer; uhrStart();
+            }
             const gespielt = zug.from + zug.to + (zug.promotion || '');
             const letzter = z.schritt === z.r.loesung.length - 1;
             const richtig = gespielt === erwartet || (letzter && z.chess.isCheckmate());
             z.wahl = null; z.ziele = [];
-            if (!richtig) return falsch(gespielt, erwartet);
+            if (!richtig) return z.modus === 'sprint' ? sprintFehler(gespielt) : falsch(gespielt, erwartet);
             z.schritt++;
             markiereZug(gespielt, 'tk-richtig');
             z.sperre = true;
             zeichneBrett();
             if (z.schritt >= z.r.loesung.length) return geloest();
-            melde(uebersprungen ? 'Zug übersprungen.' : 'Richtig! Weiter …', 'gut');
-            await warte(450);
+            if (z.modus === 'leiter') melde(uebersprungen ? 'Zug übersprungen.' : 'Richtig! Weiter …', 'gut');
+            const lauf = z.lauf, raetselId = z.r.id;
+            await warte(z.modus === 'sprint' ? 160 : 450);
+            if (lauf !== z.lauf || z.phase !== 'spiel' || z.r.id !== raetselId) return;
             const antwort = z.r.loesung[z.schritt];
             if (ziehe(antwort)) {
                 z.schritt++;
@@ -289,18 +492,49 @@
                 z.sperre = false;
                 zeichneBrett();
                 gleiten(antwort.slice(0, 2), antwort.slice(2, 4));
-                melde('', '');
+                if (z.modus === 'leiter') melde('', '');
             }
-            if (z.schritt >= z.r.loesung.length) geloest();   // sollte nicht vorkommen (Raetsel enden mit eigenem Zug)
+            if (z.schritt >= z.r.loesung.length) geloest();
         }
 
         async function geloest() {
             z.punkte++;
+            z.geloest.push(z.r.id);
             z.verlauf.push({ id: z.r.id, rating: z.r.rating, ok: true });
             z.sperre = true;
-            melde('✓ Gelöst!', 'gut');
-            await warte(650);
-            if (z.phase === 'spiel') naechstes();
+            const lauf = z.lauf;
+            if (z.modus === 'sprint') {
+                z.combo++; z.besteCombo = Math.max(z.besteCombo, z.combo);
+                const b = bonusFuer(z.combo);
+                if (b) { z.zeitEnde += b * 1000; zeigeBonus(b); }
+                zeichneSeite();
+                await warte(120);
+            } else {
+                melde('✓ Gelöst!', 'gut');
+                await warte(650);
+            }
+            if (lauf === z.lauf && z.phase === 'spiel') naechstes();
+        }
+        function zeigeBonus(b) {
+            z.bonus = b;
+            zeichneSeite();
+            clearTimeout(z.bonusTimer);
+            z.bonusTimer = setTimeout(() => { z.bonus = null; if (z.phase !== 'ende') zeichneSeite(); }, 1200);
+        }
+
+        async function sprintFehler(gespielt) {
+            z.sperre = true;
+            z.fehler++; z.combo = 0;
+            z.zeitEnde -= M().strafe;
+            markiereZug(gespielt, 'tk-falsch');
+            zeichneBrett();
+            z.verlauf.push({ id: z.r.id, rating: z.r.rating, ok: false });
+            zeigeBonus(-M().strafe / 1000);
+            const lauf = z.lauf;
+            await warte(380);
+            if (lauf !== z.lauf || z.phase !== 'spiel') return;
+            if (Date.now() >= z.zeitEnde) return ende();
+            naechstes();
         }
 
         async function falsch(gespielt, erwartet) {
@@ -309,26 +543,83 @@
             zeichneBrett();
             z.verlauf.push({ id: z.r.id, rating: z.r.rating, ok: false });
             melde('✗ Leider falsch.', 'schlecht');
+            const lauf = z.lauf;
             await warte(700);
-            // Falschen Zug zuruecknehmen, die Loesung zeigen.
+            if (lauf !== z.lauf) return;
             z.chess.undo();
             const zug = ziehe(erwartet);
             z.loesungSan = zug ? sanDeutsch(zug.san) : '';
             markiereZug(erwartet, 'tk-richtig');
-            const best = lesen(BEST) || { punkte: 0 };
-            z.neuerRekord = z.punkte > (best.punkte || 0);
-            if (z.neuerRekord) schreiben(BEST, { punkte: z.punkte, datum: new Date().toISOString().slice(0, 10), staerke: z.hoechste });
-            z.phase = 'ende';
+            ende();
             z.meldung = 'Richtig wäre <b>' + esc(z.loesungSan) + '</b> gewesen.';
             z.meldungArt = 'schlecht';
-            zeichne();
+            zeichneSeite();
             gleiten(erwartet.slice(0, 2), erwartet.slice(2, 4));
         }
 
+        function ende() {
+            if (z.phase === 'ende') return;
+            uhrStopp();
+            if (z.laeuft) { z.laeuft = false; z.rest = 0; }
+            z.phase = 'ende'; z.sperre = true; z.wahl = null; z.ziele = [];
+            const best = lesen(M().best) || { punkte: 0 };
+            z.neuerRekord = z.punkte > (best.punkte || 0);
+            if (z.neuerRekord) schreiben(M().best, { punkte: z.punkte, datum: new Date().toISOString().slice(0, 10), staerke: z.hoechste });
+            if (z.modus === 'sprint') z.meldung = '';
+            z.eintrag = null;
+            zeichne();
+            // Bestenliste nur, wenn eingerichtet und ueberhaupt etwas geloest wurde.
+            if (z.punkte > 0) bestenlisteAdresse().then(url => { if (url && z.phase === 'ende') { z.eintrag = { laeuft: false }; zeichneUeber(); fokusName(); } });
+        }
+        function fokusName() { const i = wurzel.querySelector('[data-tk="eintrag"] input'); if (i && !('ontouchstart' in window)) { try { i.focus({ preventScroll: true }); } catch (e) { /* alt */ } } }
+
+        async function eintragen(form) {
+            // Achtung: form.name waere der Name des Formulars selbst - darum das Feld direkt suchen.
+            const feld = form.querySelector('input[name="spielername"]');
+            const name = String((feld && feld.value) || '').replace(/\s+/g, ' ').trim();
+            if (name.length < 2) { z.eintrag.meldung = 'Bitte mindestens 2 Zeichen.'; zeichneUeber(); return; }
+            if (!z.token) { z.eintrag.meldung = 'Die Bestenliste ist gerade nicht erreichbar – deine Punkte sind leider nicht gespeichert.'; zeichneUeber(); return; }
+            schreiben(NAME_SPEICHER, name);
+            z.eintrag = { laeuft: true };
+            zeichneUeber();
+            try {
+                const d = await bestenlisteEintragen({ token: z.token, modus: z.modus, name, punkte: z.punkte, raetsel: z.geloest,
+                    staerke: z.hoechste, fehler: z.fehler, combo: z.besteCombo });
+                if (d && d.ok) {
+                    z.token = null;
+                    const t = new Date();
+                    if (d.verbessert !== false) eigeneEintraege.push({ modus: z.modus, monat: monatJetzt(), name: d.name || name, punkte: z.punkte,
+                        zeit: monatJetzt() + '-' + zwei(t.getDate()) + ' ' + zwei(t.getHours()) + ':' + zwei(t.getMinutes()) });
+                    const platz = d.platzMonat ? ' Platz <b>' + d.platzMonat + '</b> diesen Monat' + (d.platzAllzeit ? ', Platz <b>' + d.platzAllzeit + '</b> allzeit.' : '.') : '';
+                    // Nur das beste Ergebnis je Monat zaehlt - ein schlechteres wird bestaetigt, aber nicht gespeichert.
+                    z.eintrag = d.verbessert === false
+                        ? { fertig: true, name: d.name || name, punkte: d.bestwert, meldung: '✓ Angekommen – dein Bestwert diesen Monat bleibt <b>' + d.bestwert + '</b>.' + platz }
+                        : { fertig: true, name: d.name || name, punkte: z.punkte, meldung: '✓ Eingetragen!' + platz };
+                    zeichneUeber();
+                    listeLaden();
+                } else {
+                    z.eintrag = { laeuft: false, meldung: esc((d && d.fehler) || 'Eintragen hat nicht geklappt.') };
+                    zeichneUeber();
+                }
+            } catch (e) {
+                z.eintrag = { laeuft: false, meldung: 'Die Bestenliste ist gerade nicht erreichbar. Bitte nochmal versuchen.' };
+                zeichneUeber();
+            }
+        }
+
         function joker() {
-            if (!z.joker || z.phase !== 'spiel' || z.sperre) return;
+            if (z.modus !== 'leiter' || !z.joker || z.phase !== 'spiel' || z.sperre) return;
             z.joker--;
             spielerZug(z.r.loesung[z.schritt], true);
+        }
+        function modusWechsel(m) {
+            if (!MODI[m] || m === z.modus) return;
+            uhrStopp();
+            z.lauf++;
+            z.modus = m;
+            Object.assign(z, { phase: 'start', punkte: 0, verlauf: [], geloest: [], meldung: '', laeuft: false, rest: 0, combo: 0, fehler: 0, bonus: null, eintrag: null, chess: null, r: null, markiert: {}, wahl: null, ziele: [], seite: 'w' });
+            zeichne();
+            listeLaden();
         }
 
         /* ── Eingabe: anklicken / antippen oder ziehen ───────────────── */
@@ -357,7 +648,7 @@
             z.umwandlung = { von, nach };
         }
 
-        let zug = null;   // laufendes Ziehen mit Maus/Finger
+        let zug = null;
         brett.addEventListener('pointerdown', ev => {
             if (z.phase !== 'spiel' || z.sperre) return;
             const f = ev.target.closest('[data-sq]');
@@ -397,21 +688,22 @@
                 const unter = document.elementFromPoint(ev.clientX, ev.clientY);
                 const f = unter && unter.closest && unter.closest('[data-sq]');
                 if (f && brett.contains(f) && f.dataset.sq !== z0.von && zielZug(z0.von, f.dataset.sq)) return;
-                zeichneBrett();   // Figur zurueck an ihren Platz, Auswahl bleibt
+                zeichneBrett();
                 return;
             }
-            // Nur geklickt: zweiter Klick auf dieselbe Figur waehlt ab.
             if (z0.schonGewaehlt) { z.wahl = null; z.ziele = []; zeichneBrett(); }
         }
         brett.addEventListener('pointerup', zugEnde);
-        brett.addEventListener('pointercancel', ev => { if (zug && zug.geist) { zug.geist.remove(); zug.fig.style.opacity = ''; } zug = null; });
+        brett.addEventListener('pointercancel', () => { if (zug && zug.geist) { zug.geist.remove(); zug.fig.style.opacity = ''; } zug = null; });
 
         wurzel.addEventListener('click', ev => {
+            const m = ev.target.closest('[data-tk-modus]');
+            if (m) { modusWechsel(m.dataset.tkModus); return; }
             const a = ev.target.closest('[data-tk-aktion]');
             if (a) {
                 const was = a.dataset.tkAktion;
                 if (was === 'start') start();
-                else if (was === 'weiter') { z.phase = 'laden'; zeichneUeber(); (z.chess ? naechstes() : start()); }
+                else if (was === 'weiter') { z.phase = 'laden'; zeichneUeber(); weiter(); }
                 else if (was === 'joker') joker();
                 else if (was === 'stellung') { $('ueber').className = 'tk-ueber'; }
                 return;
@@ -423,19 +715,74 @@
                 spielerZug(von + nach + u.dataset.tkUmwandlung);
             }
         });
+        wurzel.addEventListener('submit', ev => {
+            const f = ev.target.closest('[data-tk="eintrag"]');
+            if (!f) return;
+            ev.preventDefault();
+            eintragen(f);
+        });
 
         zeichne();
-        return { z, start, spielerZug, joker, quelle };
+        listeLaden();
+        return { z, start, spielerZug, joker, ende, modusWechsel, eintragen };
+    }
+
+    /* ── Eigene Seite: Bestenliste ──────────────────────────────────── */
+    function Bestenseite(wurzel) {
+        const p = new URLSearchParams(location.search);
+        const s = { modus: MODI[p.get('modus')] ? p.get('modus') : 'leiter', monat: '', daten: null, lauf: 0 };
+        wurzel.innerHTML = '<div class="tk-modi" role="tablist" aria-label="Spielart">'
+            + Object.keys(MODI).map(k => '<button type="button" role="tab" class="tk-modus" data-tk-modus="' + k + '">' + MODI[k].titel + '</button>').join('') + '</div>'
+            + '<div class="tk-bestenliste glass-card tk-seite-liste" data-tk="inhalt"><p class="tk-leer">Wird geladen …</p></div>';
+        const inhalt = wurzel.querySelector('[data-tk="inhalt"]');
+        function zeichne() {
+            wurzel.querySelectorAll('[data-tk-modus]').forEach(b => { const an = b.dataset.tkModus === s.modus; b.classList.toggle('aktiv', an); b.setAttribute('aria-selected', String(an)); });
+            const d = s.daten;
+            if (d === null) { inhalt.innerHTML = '<p class="tk-leer">Wird geladen …</p>'; return; }
+            if (!d || d.ok === false) { inhalt.innerHTML = '<p class="tk-leer">' + (d === undefined ? 'Die Bestenliste ist noch nicht eingerichtet.' : 'Die Bestenliste ist gerade nicht erreichbar.') + '</p>'; return; }
+            const wahl = (d.monate || []).length > 1 ? '<label class="tk-monatwahl">Monat <select data-tk="monat">' + d.monate.map(m => '<option value="' + esc(m.wert) + '"' + (m.wert === d.monatSchluessel ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></label>' : '';
+            inhalt.innerHTML = '<div class="tk-liste-kopf"><h3>🏆 ' + MODI[s.modus].titel + '</h3>' + wahl
+                + '<a class="btn btn-primary" href="' + SEITE_SPIEL + '&modus=' + s.modus + '">Jetzt spielen →</a></div>'
+                + '<div class="tk-listen">' + listeHtml((d.aktuell ? 'Diesen Monat' : 'Monat') + ' <small>' + esc(d.monatName) + '</small>', d.monat)
+                + listeHtml('Allzeit', d.allzeit) + '</div>'
+                + '<p class="tk-fuss">Je Name zählt das beste Ergebnis. Bei Gleichstand steht vorne, wer die Punkte zuerst erreicht hat. Datum = Tag des Rekords (Uhrzeit beim Darüberfahren).</p>';
+        }
+        async function laden() {
+            const lauf = ++s.lauf;
+            if (!s.zeilenGeladen) { s.daten = null; zeichne(); }
+            const zeilen = await rangLaden();
+            s.zeilenGeladen = true;
+            if (lauf !== s.lauf) return;
+            s.daten = auswerten(zeilen, s.modus, s.monat, 25);
+            zeichne();
+        }
+        wurzel.addEventListener('click', ev => {
+            const m = ev.target.closest('[data-tk-modus]');
+            if (m && m.dataset.tkModus !== s.modus) { s.modus = m.dataset.tkModus; s.monat = ''; laden(); }
+        });
+        wurzel.addEventListener('change', ev => {
+            if (ev.target.matches('[data-tk="monat"]')) { s.monat = ev.target.value; laden(); }
+        });
+        laden();
+        return s;
     }
 
     function los() {
+        // Modus aus dem Link (?modus=sprint) - so fuehrt "Jetzt spielen" direkt in den richtigen Modus.
+        const wunsch = new URLSearchParams(location.search).get('modus');
         document.querySelectorAll('.taktik').forEach(w => {
             if (w.dataset.tkGestartet) return;
             w.dataset.tkGestartet = '1';
+            if (MODI[wunsch]) w.dataset.modus = wunsch;
             w._taktik = Spiel(w);
         });
+        document.querySelectorAll('.taktik-bestenliste').forEach(w => {
+            if (w.dataset.tkGestartet) return;
+            w.dataset.tkGestartet = '1';
+            w._liste = Bestenseite(w);
+        });
     }
-    window.Taktik = { los, sanDeutsch };
+    window.Taktik = { los, sanDeutsch, bonusFuer };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los);
     else los();
 })();

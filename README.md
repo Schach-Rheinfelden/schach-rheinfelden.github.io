@@ -37,6 +37,7 @@ Dieses Handbuch erklärt die Architektur der Website sowie alle Formatierungen, 
 20. [Bestenliste (`bestenliste.csv`)](#20-bestenliste-bestenlistecsv)
 21. [Online-Turniere auf Lichess (`online-turniere.csv`)](#21-online-turniere-auf-lichess-online-turnierecsv)
 22. [Live-Event von Lichess (`liveevent.link` in `info.csv`)](#22-live-event-von-lichess-liveeventlink-in-infocsv)
+23. [Taktik-Training (Taktik-Leiter)](#23-taktik-training-taktik-leiter)
 
 ---
 
@@ -66,7 +67,9 @@ Dieses Handbuch erklärt die Architektur der Website sowie alle Formatierungen, 
 │   ├── online-turniere.js Online-Turniere (Lichess): Serien, Gesamtwertung, Ranglisten, Partien
 │   ├── ot-hinweis.js     Countdown-Reiter fürs nächste Online-Turnier (auf allen anderen Seiten)
 │   ├── ot-live.js        Reiter für ein Live-Event von Lichess (z. B. WM) mit Brett
-│   └── anmeldeliste.js   Live-Anmeldeliste (z. B. Freizeit-Arena)
+│   ├── anmeldeliste.js   Live-Anmeldeliste (z. B. Freizeit-Arena)
+│   ├── taktik.js         Taktik-Training mit Rätseln von Lichess (Taktik-Leiter)
+│   └── chess.min.js      Schachregeln (chess.js, BSD-Lizenz) – nur für taktik.js
 │
 ├── data/                 Alle Inhalte als CSV (siehe unten)
 └── assets/               Bilder, Logos, Dateien
@@ -937,3 +940,28 @@ liveevent.link;https://lichess.org/broadcast/fide-world-chess-championship-2026/
 * **Schonend:** Die Bretter werden nur bei offener Karte geholt – während einer Runde alle 10 Sekunden. Die Rundenliste merkt sich der Browser einige Minuten.
 
 Eingebunden in allen HTML-Dateien: `<script src="js/ot-live.js?v=6"></script>`.
+
+---
+
+## 23. Taktik-Training (Taktik-Leiter)
+
+Die Seite **Taktik-Training** (`index.html?page=taktik`, Zeile `taktik` in `pages.csv`) bietet Schachrätsel von Lichess – ohne Anmeldung, direkt im Browser. In der Zelle steht nur ein Platzhalter:
+
+```html
+<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=1"></script>
+```
+
+**Taktik-Leiter** (wie *Puzzle Streak* auf Lichess):
+
+* Die Rätsel werden **stetig schwerer** – von etwa 1000 bis gegen 2800 Elo. Die Reihenfolge stammt von Lichess selbst (dieselbe Folge wie bei Puzzle Streak), sie wird nie leichter und hört nicht auf, schwerer zu werden. Ist eine ganze Folge gelöst, geht es mit dem schwersten Teil einer neuen weiter.
+* **Ein falscher Zug beendet die Runde.** Danach zeigt das Brett die richtige Lösung (z. B. „Richtig wäre Dxg2#“).
+* **Einmal pro Runde** darf ein Zug übersprungen werden.
+* Beim letzten Zug zählt **jedes Matt**, auch wenn Lichess ein anderes kennt (wie auf Lichess).
+* Ziehen per **Antippen** (Figur, dann Zielfeld – mögliche Felder werden markiert) oder per **Ziehen** mit Maus oder Finger; bei der Umwandlung erscheint eine Auswahl.
+* Die **Bestleistung** merkt sich der Browser. Unten in der Seitenleiste stehen alle Rätsel der Runde mit ihrer Stärke, jeweils mit Link zum Rätsel auf Lichess.
+
+**Woher die Rätsel kommen:** Auf GitHub liegt keine Rätsel-Datei. Der Browser holt beim Start eine Folge von rund 150 Rätsel-Kennungen von Lichess (`/api/streak`) und dann jedes Rätsel einzeln (`/api/puzzle/<id>`, etwa 1 KB), immer zwei im Voraus. Bremst Lichess (zu viele Anfragen), erscheint ein Hinweis mit „Nochmal versuchen“.
+
+**Schachregeln:** `js/chess.min.js` (chess.js 1.4.0, BSD-Lizenz, Lizenztext in `js/chess.js-LICENSE.txt`). Wird nur auf dieser Seite geladen.
+
+*Geplant:* Taktik-Sprint (3 Minuten gegen die Uhr) und eine Online-Bestenliste.

@@ -949,8 +949,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=6"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=6"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=7"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=7"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
 
@@ -967,6 +967,8 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 * **Fehler:** 10 Sekunden Abzug, Combo weg, weiter mit dem nächsten Rätsel.
 * **Combo-Bonus:** bei 5 / 12 / 20 / 30 richtigen in Folge +3 / +5 / +7 / +10 Sekunden, danach alle 10 weiteren nochmals +10.
 * Am Ende: gelöste Rätsel, Fehler, beste Combo, höchste erreichte Stärke.
+
+**Weiterspielen:** Der Browser merkt sich je Modus die laufende Runde **bis zu 6 Stunden** – auch nach Seitenwechsel, Neuladen oder Schliessen des Tabs; beide Modi behalten ihren Stand nebeneinander. Die Leiter wartet einfach; beim Sprint läuft die Uhr weiter (wie bei Lichess) – ist sie bei der Rückkehr abgelaufen, erscheint die Endkarte zum Eintragen. 6 Stunden, weil die Startmarke für die Bestenliste so lange gilt (Grenze des Google-Zwischenspeichers). „Nochmal“ beginnt bewusst eine neue Runde.
 
 **Für beide:** Beim letzten Zug zählt jedes Matt (wie bei Lichess). Ziehen per Antippen (mögliche Felder werden markiert) oder mit Maus/Finger; Umwandlung mit Auswahl. Die eigene Bestleistung merkt sich der Browser.
 

@@ -962,6 +962,6 @@ Die Seite **Taktik-Training** (`index.html?page=taktik`, Zeile `taktik` in `page
 
 **Woher die Rätsel kommen:** Auf GitHub liegt keine Rätsel-Datei. Der Browser holt beim Start eine Folge von rund 150 Rätsel-Kennungen von Lichess (`/api/streak`) und dann jedes Rätsel einzeln (`/api/puzzle/<id>`, etwa 1 KB), immer zwei im Voraus. Bremst Lichess (zu viele Anfragen), erscheint ein Hinweis mit „Nochmal versuchen“.
 
-**Schachregeln:** `js/chess.min.js` (chess.js 1.4.0, BSD-Lizenz, Lizenztext in `js/chess.js-LICENSE.txt`). Wird nur auf dieser Seite geladen.
+**Schachregeln:** `js/chess.min.js` (chess.js 1.4.0, BSD-Lizenz, Lizenztext in `rest/chess.js-LICENSE.txt`). Wird nur auf dieser Seite geladen.
 
 *Geplant:* Taktik-Sprint (3 Minuten gegen die Uhr) und eine Online-Bestenliste.

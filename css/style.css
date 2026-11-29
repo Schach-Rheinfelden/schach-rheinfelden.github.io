@@ -6229,3 +6229,52 @@ body.light-theme .ot-hinweis-karte { background: #ffffff; border-color: rgba(212
     .tk-spiel { grid-template-columns: 1fr; }
     .tk-seite { order: 2; }
 }
+/* Taktik: Moduswahl, Sprint-Uhr, Bestenliste, Eintragen */
+.tk-modi { display: flex; justify-content: center; gap: 0.4rem; margin: 0 auto 1.25rem; padding: 0.3rem; width: fit-content; max-width: 100%; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--glass-bg); }
+.tk-modus { padding: 0.55rem 1.3rem; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 700; cursor: pointer; transition: background .2s, color .2s; }
+.tk-modus:hover { color: var(--text-primary); }
+.tk-modus.aktiv { background: var(--gold-gradient, var(--accent-color)); color: #000; }
+.tk-uhr { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 0.5rem; padding: 0.5rem; border: 1px solid var(--glass-border); border-radius: 12px; background: var(--glass-bg); font-family: var(--font-heading); font-size: 2.6rem; font-weight: 700; line-height: 1.1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.tk-uhr.steht { color: var(--text-secondary); }
+.tk-uhr.knapp { color: #f43f5e; border-color: rgba(244, 63, 94, .5); }
+.tk-bonus { position: absolute; right: 0.8rem; top: 50%; transform: translateY(-50%); font-family: var(--font-main); font-size: 1rem; font-style: normal; font-weight: 800; animation: tk-bonus 1.2s ease forwards; }
+.tk-bonus.plus { color: #10b981; } .tk-bonus.minus { color: #f43f5e; }
+@keyframes tk-bonus { 0% { opacity: 0; transform: translateY(-20%); } 15% { opacity: 1; transform: translateY(-50%); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-110%); } }
+.tk-klein { margin: 0; font-size: 0.85rem; color: var(--text-secondary); }
+.tk-klein b { color: var(--text-primary); }
+.tk-zeit-um { margin: 0 0 0.3rem !important; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-color); }
+.tk-statistik { font-size: 0.88rem; }
+.tk-ende .tk-ueber-karte { max-width: 380px; }
+.tk-ende .tk-ueber-karte > .btn { margin-top: 0.2rem; }
+.tk-eintrag { display: flex; flex-direction: column; gap: 0.4rem; margin: 0 0 1rem; padding: 0.8rem; border: 1px solid var(--glass-border); border-radius: 12px; text-align: left; }
+.tk-eintrag label { font-size: 0.8rem; font-weight: 700; color: var(--text-primary); }
+.tk-eintrag-reihe { display: flex; gap: 0.4rem; }
+.tk-eintrag input { flex: 1 1 auto; min-width: 0; padding: 0.55rem 0.7rem; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--bg-color, transparent); color: var(--text-primary); font: inherit; }
+.tk-eintrag input:focus { outline: none; border-color: var(--accent-color); }
+.tk-eintrag .btn { padding: 0.55rem 0.9rem; font-size: 0.85rem; }
+.tk-eintrag small { font-size: 0.72rem; color: var(--text-secondary); }
+.tk-eintrag-fehler { margin: 0 !important; font-size: 0.82rem; color: #f43f5e; }
+.tk-eintrag.fertig { text-align: center; color: #10b981; font-weight: 600; }
+.tk-eintrag.fertig b { color: var(--text-primary); }
+.tk-bestenliste { margin-top: 1.5rem; padding: 1.5rem; }
+.tk-bestenliste h3 { margin: 0 0 1rem; font-family: var(--font-heading); font-size: 1.4rem; color: var(--text-primary); }
+.tk-listen { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.tk-liste h4 { margin: 0 0 0.5rem; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-color); }
+.tk-liste h4 small { margin-left: 0.3rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+.tk-liste ol { margin: 0; padding: 0; list-style: none; }
+.tk-liste li { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.45rem 0.3rem; border-bottom: 1px solid var(--glass-border); }
+.tk-liste li.du { background: rgba(212, 175, 55, .1); border-radius: 8px; }
+.tk-platz { flex: 0 0 2rem; text-align: center; color: var(--text-secondary); font-weight: 700; }
+.tk-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-weight: 600; }
+.tk-liste li small { color: var(--text-secondary); font-size: 0.75rem; }
+.tk-liste li b { min-width: 2.2rem; text-align: right; font-family: var(--font-heading); font-size: 1.15rem; color: var(--accent-color); }
+.tk-leer { margin: 0; color: var(--text-secondary); font-size: 0.9rem; }
+@media (max-width: 640px) { .tk-listen { grid-template-columns: 1fr; } .tk-modus { padding: 0.5rem 0.9rem; } .tk-uhr { font-size: 2.1rem; } }
+.tk-liste-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin-bottom: 1rem; }
+.tk-liste-kopf h3 { margin: 0 !important; }
+.tk-monatwahl { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--text-secondary); }
+.tk-monatwahl select { padding: 0.45rem 0.7rem; border-radius: 10px; border: 1px solid var(--glass-border); background: var(--surface-color); color: var(--text-primary); font: inherit; }
+.tk-seite-liste { max-width: 1000px; margin: 0 auto; }
+.tk-seite-liste .tk-fuss { margin-top: 1rem; }
+.taktik-bestenliste { max-width: 1000px; margin: 0 auto; }
+.tk-eintrag .btn { padding: 0.55rem 0.75rem; letter-spacing: 0.5px; flex: 0 0 auto; }

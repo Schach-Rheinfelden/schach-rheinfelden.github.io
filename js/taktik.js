@@ -2,7 +2,7 @@
    Taktik-Training: Taktik-Leiter und Taktik-Sprint - Raetsel von Lichess
    ═══════════════════════════════════════════════════════════════════════
  * Seite: in der pages-Zelle nur ein Platzhalter
- *     <div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=7"></script>
+ *     <div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=9"></script>
  * (data-modus = Modus beim Oeffnen: "leiter" oder "sprint"; oben kann man wechseln)
  *
  * WOHER DIE RAETSEL KOMMEN
@@ -23,6 +23,14 @@
  *     danach alle 10 weiteren nochmals +10 s.
  * Beide: Beim letzten Zug zaehlt jedes Matt (wie bei Lichess).
  *
+ * ZUEGE ANSEHEN: Mit ‹ › (oder den Pfeiltasten) unter dem Brett vor- und
+ *   zurueckgehen - durch die ganze Partie bis zum Raetsel (Lichess liefert sie
+ *   mit); ⏮ springt erst zur Raetselstellung, dann zum Partieanfang. Nach einem Fehler in der Leiter laesst
+ *   sich so die ganze Loesung durchgehen.
+ * TON: Zug, Schlagen, Schach, Matt (und richtig/falsch) - mit 🔊/🔇 in der
+ *   Seitenleiste ein- und ausschalten; der Browser merkt sich die Wahl.
+ *   Die Toene werden im Browser erzeugt (keine Tondateien).
+ *
  * WEITERSPIELEN: Der Browser merkt sich je Modus die laufende Runde bis zu
  *   6 Stunden (so lange gilt die Startmarke fuer die Bestenliste) - auch nach
  *   Seitenwechsel, Neuladen oder Schliessen des Tabs. Die Leiter wartet; beim
@@ -39,7 +47,7 @@
  *   den eigenen Eintrag schon selbst an. Mit Eintrag: Name beim Game Over,
  *   Listen "Diesen Monat" und "Allzeit" (Top 10) je Modus unter dem Spiel.
  *   Eigene Seite mit Top 25 und frueheren Monaten:
- *     <div class="taktik-bestenliste"></div><script src="js/taktik.js?v=7"></script>
+ *     <div class="taktik-bestenliste"></div><script src="js/taktik.js?v=9"></script>
  *
  * Schachregeln: chess.js (js/chess.min.js, BSD-Lizenz) - wird erst geladen,
  * wenn die Seite das Spiel enthaelt.
@@ -87,6 +95,93 @@
         p: '<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#2A2825" stroke="#DDD8CE" stroke-width="1.2" stroke-linecap="round"/>'
     };
 
+    /* ── Ton (im Browser erzeugt, keine Dateien) ─────────────────────── */
+    /* Drei Klangsaetze; KLANGSATZ waehlt den aktiven. Alle bewusst leise und weich:
+         holz    - Figuren wie Holz auf Holz, Glockenton bei Schach, Marimba fuer Matt
+         marimba - alles tonal, wie ein kleines Xylophon
+         leise   - nur ganz kurze, gedaempfte Klicks; Schach/Matt kaum hoerbar */
+    const KLANGSATZ = 'holz';
+    const Ton = (function () {
+        const SCHALTER = 'taktik-ton';
+        let ctx = null;
+        const an = () => lesen(SCHALTER) !== false;   // Vorgabe: an
+        function kontext(egal) {
+            if (!egal && !an()) return null;
+            const A = window.AudioContext || window.webkitAudioContext;
+            if (!A) return null;
+            try { if (!ctx) ctx = new A(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) { return null; }
+            return ctx;
+        }
+        /** Weicher Ton mit Huellkurve; gleiten = Endfrequenz (fuer "Holz"-Plopp). */
+        function ton(c, t, hz, dauer, lautst, art, gleiten) {
+            const o = c.createOscillator(), g = c.createGain();
+            o.type = art || 'sine';
+            o.frequency.setValueAtTime(hz, t);
+            if (gleiten) o.frequency.exponentialRampToValueAtTime(gleiten, t + dauer * 0.8);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(lautst, t + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+            o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dauer + 0.03);
+        }
+        /** Kurzes, gedaempftes Rauschen (Anschlag). */
+        function anschlag(c, t, lautst, freq, dauer) {
+            const n = Math.max(1, Math.floor(c.sampleRate * dauer)), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+            for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+            const q = c.createBufferSource(); q.buffer = b;
+            const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
+            const g = c.createGain(); g.gain.value = lautst;
+            q.connect(f); f.connect(g); g.connect(c.destination); q.start(t);
+        }
+        /** Marimba-Ton: Grundton + leiser hoher Oberton, schnell verklingend. */
+        function marimba(c, t, hz, lautst, dauer) { ton(c, t, hz, dauer || 0.5, lautst); ton(c, t, hz * 4, (dauer || 0.5) * 0.35, lautst * 0.18); }
+        const SAETZE = {
+            holz: {
+                zug: (c, t) => { ton(c, t, 190, 0.11, 0.22, 'sine', 95); anschlag(c, t, 0.08, 1800, 0.012); },
+                schlag: (c, t) => { ton(c, t, 160, 0.14, 0.26, 'sine', 80); anschlag(c, t, 0.12, 1500, 0.018); ton(c, t + 0.05, 230, 0.09, 0.12, 'sine', 120); },
+                schach: (c, t) => { marimba(c, t, 1047, 0.06, 0.45); },
+                matt: (c, t) => { [523, 659, 784, 1047].forEach((h, i) => marimba(c, t + i * 0.09, h, 0.07, 0.7)); },
+                richtig: (c, t) => { marimba(c, t, 784, 0.05, 0.35); marimba(c, t + 0.08, 1175, 0.05, 0.45); },
+                falsch: (c, t) => { ton(c, t, 233, 0.28, 0.09, 'sine', 175); }
+            },
+            marimba: {
+                zug: (c, t) => marimba(c, t, 587, 0.07, 0.22),
+                schlag: (c, t) => { marimba(c, t, 494, 0.08, 0.22); marimba(c, t + 0.05, 659, 0.06, 0.2); },
+                schach: (c, t) => { marimba(c, t, 880, 0.07, 0.35); marimba(c, t + 0.07, 1319, 0.05, 0.35); },
+                matt: (c, t) => { [523, 659, 784, 1047, 1319].forEach((h, i) => marimba(c, t + i * 0.08, h, 0.07, 0.8)); },
+                richtig: (c, t) => { marimba(c, t, 1047, 0.05, 0.3); marimba(c, t + 0.07, 1568, 0.04, 0.4); },
+                falsch: (c, t) => { marimba(c, t, 330, 0.07, 0.3); marimba(c, t + 0.1, 247, 0.07, 0.4); }
+            },
+            leise: {
+                zug: (c, t) => anschlag(c, t, 0.18, 1200, 0.02),
+                schlag: (c, t) => { anschlag(c, t, 0.22, 1000, 0.025); anschlag(c, t + 0.04, 0.12, 1400, 0.015); },
+                schach: (c, t) => ton(c, t, 1319, 0.2, 0.025),
+                matt: (c, t) => { ton(c, t, 1047, 0.35, 0.03); ton(c, t + 0.1, 1568, 0.45, 0.03); },
+                richtig: (c, t) => ton(c, t, 1568, 0.18, 0.02),
+                falsch: (c, t) => ton(c, t, 262, 0.2, 0.04, 'sine', 220)
+            }
+        };
+        function spiele(art, satz, egal) {
+            const c = kontext(egal);
+            if (!c) return;
+            try { (SAETZE[satz || KLANGSATZ] || SAETZE.holz)[art](c, c.currentTime + 0.01); } catch (e) { /* Ton ist Zugabe */ }
+        }
+        return {
+            an, setzen: v => schreiben(SCHALTER, !!v),
+            zug: () => spiele('zug'), schlag: () => spiele('schlag'), schach: () => spiele('schach'),
+            matt: () => spiele('matt'), richtig: () => spiele('richtig'), falsch: () => spiele('falsch'),
+            /** Fuer die Klangprobe: einen Klang aus einem bestimmten Satz, unabhaengig vom Schalter. */
+            probe: (satz, art) => spiele(art, satz, true), saetze: () => Object.keys(SAETZE)
+        };
+    })();
+    /** Passender Ton zu einem Zug (chess.js-Zug + Stellung danach). */
+    function zugTon(m, ch) {
+        if (!m) return;
+        if (ch && ch.isCheckmate()) Ton.matt();
+        else if (ch && ch.inCheck()) Ton.schach();
+        else if (m.captured) Ton.schlag();
+        else Ton.zug();
+    }
+
     /* ── chess.js erst bei Bedarf laden ─────────────────────────────── */
     let chessVersprechen = null;
     function chessLaden() {
@@ -113,7 +208,9 @@
     }
     function raetsel(d) {
         const p = d.puzzle || {};
-        return { id: p.id, rating: p.rating || 0, fen: p.fen, letzterZug: p.lastMove || '', loesung: p.solution || [], link: 'https://lichess.org/training/' + p.id };
+        return { id: p.id, rating: p.rating || 0, fen: p.fen, letzterZug: p.lastMove || '', loesung: p.solution || [], link: 'https://lichess.org/training/' + p.id,
+            // Partie bis zum Raetsel - daraus die Stellung VOR dem letzten Gegnerzug (zum Zurueckblaettern).
+            partie: (d.game && d.game.pgn) || '', ply: Number.isInteger(p.initialPly) ? p.initialPly : null };
     }
 
     /** Folge wie Lichess "Puzzle Streak": aufsteigend schwer, einzeln nachgeladen.
@@ -252,7 +349,7 @@
             modus: MODI[wurzel.dataset.modus] ? wurzel.dataset.modus : 'leiter',
             phase: 'start', punkte: 0, joker: 1, r: null, chess: null, schritt: 0, seite: 'w',
             wahl: null, ziele: [], markiert: {}, verlauf: [], geloest: [], hoechste: 0, meldung: '', meldungArt: '',
-            loesungSan: '', umwandlung: null, sperre: false, neuerRekord: false, token: null, lauf: 0,
+            loesungSan: '', umwandlung: null, sperre: false, neuerRekord: false, token: null, lauf: 0, ansichten: [], ansicht: null,
             // Sprint
             laeuft: false, zeitEnde: 0, rest: 0, combo: 0, besteCombo: 0, fehler: 0, bonus: null,
             eintrag: null, listen: {}
@@ -263,7 +360,7 @@
             + Object.keys(MODI).map(k => '<button type="button" role="tab" class="tk-modus" data-tk-modus="' + k + '">' + MODI[k].titel + '</button>').join('') + '</div>'
             + '<div class="tk-spiel">'
             + '<div class="tk-brett-spalte"><div class="tk-brett-rahmen"><div class="tk-brett" data-tk="brett" aria-label="Schachbrett"></div>'
-            + '<div class="tk-ueber" data-tk="ueber"></div></div></div>'
+            + '<div class="tk-ueber" data-tk="ueber"></div></div><div class="tk-nav" data-tk="nav"></div></div>'
             + '<aside class="tk-seite glass-card" data-tk="seite"></aside></div>'
             + '<section class="tk-bestenliste glass-card" data-tk="liste" hidden></section>';
         const $ = k => wurzel.querySelector('[data-tk="' + k + '"]');
@@ -271,16 +368,20 @@
 
         /* ── Brett ───────────────────────────────────────────────────── */
         function feldName(r, c) { return 'abcdefgh'[c] + (8 - r); }
+        function blickIndex() { return z.ansicht === null || z.ansicht === undefined ? z.ansichten.length - 1 : z.ansicht; }
         function zeichneBrett() {
-            const ch = z.chess, gedreht = z.seite === 'b', zielSet = new Set(z.ziele);
+            // Beim Zurueckblaettern: gezeigte Stellung statt der aktuellen, ohne Auswahl.
+            const blick = z.ansicht !== null && z.ansicht !== undefined && z.ansichten[z.ansicht];
+            const ch = blick ? new Chess(blick.fen) : z.chess, gedreht = z.seite === 'b', zielSet = new Set(blick ? [] : z.ziele);
+            const markiert = blick ? (blick.zug ? { [blick.zug.slice(0, 2)]: 'letzter', [blick.zug.slice(2, 4)]: 'letzter' } : {}) : z.markiert;
             const schach = ch && ch.inCheck() ? ch.turn() : null;
             let html = '';
             for (let vi = 0; vi < 8; vi++) for (let vj = 0; vj < 8; vj++) {
                 const r = gedreht ? 7 - vi : vi, c = gedreht ? 7 - vj : vj, sq = feldName(r, c);
                 const p = ch ? ch.get(sq) : null;
                 const kl = ['ot-feld', (r + c) % 2 === 0 ? 'hell' : 'dunkel'];
-                if (z.markiert[sq]) kl.push(z.markiert[sq]);
-                if (z.wahl === sq) kl.push('tk-wahl');
+                if (markiert[sq]) kl.push(markiert[sq]);
+                if (!blick && z.wahl === sq) kl.push('tk-wahl');
                 if (zielSet.has(sq)) kl.push(p ? 'tk-ziel-schlag' : 'tk-ziel');
                 if (p && schach && p.type === 'k' && p.color === schach) kl.push('schach');
                 const fig = p ? (p.color === 'w' ? p.type.toUpperCase() : p.type) : '';
@@ -291,8 +392,84 @@
                     + '</div>';
             }
             brett.innerHTML = html;
-            brett.classList.toggle('tk-aktiv', z.phase === 'spiel' && !z.sperre);
+            brett.classList.toggle('tk-aktiv', z.phase === 'spiel' && !z.sperre && !blick);
+            brett.classList.toggle('tk-blick', !!blick);
+            zeichneNav();
             merke();
+        }
+        function zeichneNav() {
+            const nav = $('nav');
+            if (!z.r || !z.ansichten.length || z.phase === 'start' || z.phase === 'laden') { nav.innerHTML = ''; return; }
+            const i = blickIndex(), n = z.ansichten.length, aktuell = z.ansicht === null || z.ansicht === undefined;
+            const knopf = (was, zeichen, titel, aus) => '<button type="button" class="tk-nav-knopf" data-tk-nav="' + was + '" title="' + titel + '" aria-label="' + titel + '"' + (aus ? ' disabled' : '') + '>' + zeichen + '</button>';
+            nav.innerHTML = knopf('anfang', '⏮', i > (z.raetselIndex || 0) ? 'Zur Rätselstellung' : 'Zum Anfang der Partie', i === 0) + knopf('-1', '‹', 'Zug zurück (←)', i === 0)
+                + '<span class="tk-nav-text">' + navText(i, n, aktuell) + '</span>'
+                + knopf('1', '›', 'Zug vor (→)', i >= n - 1) + knopf('ende', '⏭', z.phase === 'spiel' ? 'Zur aktuellen Stellung' : 'Zum Ende', i >= n - 1);
+            nav.classList.toggle('blick', !aktuell && z.phase === 'spiel');
+        }
+        function navText(i, n, aktuell) {
+            const s0 = z.raetselIndex || 0, a = z.ansichten[i], zuletzt = a && a.text && a.text !== 'Anfangsstellung' ? ' · ' + a.text : '';
+            if (i < s0) return 'Partie · ' + (a.text || '') + (i === s0 - 1 ? ' (vor dem letzten Zug)' : '');
+            if (aktuell) return (z.phase === 'ende' ? 'Endstellung' : 'Aktuelle Stellung') + zuletzt;
+            if (i === s0) return 'Rätselstellung' + zuletzt;
+            return 'Zug ' + (i - s0) + ' von ' + (n - 1 - s0) + zuletzt;
+        }
+        /** Vor/zurueck in den Zuegen des Raetsels. */
+        function blaettern(was) {
+            if (!z.ansichten.length) return;
+            const n = z.ansichten.length, alt = blickIndex();
+            const s0 = z.raetselIndex || 0;
+            let neu = was === 'anfang' ? (alt > s0 ? s0 : 0) : was === 'ende' ? n - 1 : alt + Number(was);
+            neu = Math.max(0, Math.min(n - 1, neu));
+            if (neu === alt) return;
+            z.ansicht = neu === n - 1 ? null : neu;
+            zeichneBrett();
+            // Einen Zug vor: Figur gleiten lassen, mit Ton.
+            if (neu === alt + 1 && z.ansichten[neu].zug) {
+                const zg = z.ansichten[neu].zug;
+                gleiten(zg.slice(0, 2), zg.slice(2, 4));
+                try { const c = new Chess(z.ansichten[alt].fen); zugTon(c.move({ from: zg.slice(0, 2), to: zg.slice(2, 4), promotion: zg[4] || undefined }), c); } catch (e) { /* egal */ }
+            }
+        }
+        /** Stellungen des Raetsels: (vor dem letzten Gegnerzug,) Startstellung, dann "bis" Loesungszuege. */
+        /** "12. Sf3" bzw. "12… Kf8" - Zugnummer aus der Stellung vor dem Zug. */
+        function zugText(m) {
+            if (!m) return '';
+            const nr = String(m.before || '').split(' ')[5] || '';
+            return (nr ? nr + (m.color === 'w' ? '. ' : '… ') : '') + sanDeutsch(m.san);
+        }
+        const uciVon = m => m.from + m.to + (m.promotion || '');
+        /** Stellungen: die ganze Partie bis zum Raetsel (aus der PGN von Lichess),
+            dann die Raetselstellung und "bis" Loesungszuege. */
+        function ansichtenAufbauen(bis) {
+            const r = z.r;
+            let liste = [];
+            z.letzterZugTon = null;
+            if (r.partie && r.ply !== null && r.letzterZug) {
+                try {
+                    const c = new Chess(), zuege = r.partie.split(/\s+/).filter(Boolean), partie = [{ fen: c.fen(), zug: '', text: 'Anfangsstellung' }];
+                    for (let k = 0; k < r.ply; k++) { const m = c.move(zuege[k]); partie.push({ fen: c.fen(), zug: uciVon(m), text: zugText(m) }); }
+                    const m = c.move({ from: r.letzterZug.slice(0, 2), to: r.letzterZug.slice(2, 4), promotion: r.letzterZug[4] || undefined });
+                    if (c.fen().split(' ')[0] === r.fen.split(' ')[0]) { liste = partie.concat([{ fen: r.fen, zug: r.letzterZug, text: zugText(m) }]); z.letzterZugTon = { m, c }; }
+                } catch (e) { liste = []; /* ohne Partie: nur ab der Raetselstellung */ }
+            }
+            if (!liste.length) liste.push({ fen: r.fen, zug: r.letzterZug || '', text: '' });
+            z.raetselIndex = liste.length - 1;
+            const c = new Chess(r.fen);
+            for (let i = 0; i < bis && i < r.loesung.length; i++) {
+                const u = r.loesung[i];
+                try { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); liste.push({ fen: c.fen(), zug: u, text: zugText(m) }); } catch (e) { break; }
+            }
+            z.ansichten = liste; z.ansicht = null;
+        }
+        function ansichtDazu(uci, m) { z.ansichten.push({ fen: z.chess.fen(), zug: uci, text: zugText(m) }); z.ansicht = null; }
+        /** Restliche Loesung anhaengen (nach einem Fehler zum Durchgehen). */
+        function loesungAnhaengen(ab) {
+            const c = new Chess(z.chess.fen());
+            for (let i = ab; i < z.r.loesung.length; i++) {
+                const u = z.r.loesung[i];
+                try { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); z.ansichten.push({ fen: c.fen(), zug: u, text: zugText(m) }); } catch (e) { break; }
+            }
         }
         function feldEl(sq) { return brett.querySelector('[data-sq="' + sq + '"]'); }
         function gleiten(von, nach) {
@@ -316,7 +493,8 @@
         function zeichneSeite() {
             const best = bestleistung(), sprint = z.modus === 'sprint';
             const farbe = z.seite === 'w' ? 'Weiss' : 'Schwarz';
-            let html = '<div class="tk-kopf"><small>Rätsel von Lichess</small><h2>' + M().titel + '</h2></div>';
+            let html = '<div class="tk-kopf"><small>Rätsel von Lichess</small><h2>' + M().titel + '</h2>'
+                + '<button type="button" class="tk-ton" data-tk-aktion="ton" aria-pressed="' + Ton.an() + '" title="' + (Ton.an() ? 'Ton ausschalten' : 'Ton einschalten') + '">' + (Ton.an() ? '🔊' : '🔇') + '</button></div>';
             if (sprint) {
                 const rest = restMs();
                 html += '<div class="tk-uhr' + (z.laeuft && rest < 30000 ? ' knapp' : '') + (z.laeuft ? '' : ' steht') + '" role="timer" aria-live="off"><span data-tk="uhr">' + uhr(rest) + '</span>'
@@ -434,7 +612,7 @@
         }
         const LEER = () => ({ phase: 'start', punkte: 0, joker: 1, r: null, chess: null, schritt: 0, seite: 'w', wahl: null, ziele: [], markiert: {}, verlauf: [], geloest: [],
             hoechste: 0, meldung: '', meldungArt: '', loesungSan: '', umwandlung: null, sperre: false, neuerRekord: false, token: null, startZeit: 0,
-            laeuft: false, zeitEnde: 0, rest: 0, pausiert: false, combo: 0, besteCombo: 0, fehler: 0, bonus: null, eintrag: null });
+            laeuft: false, zeitEnde: 0, rest: 0, pausiert: false, combo: 0, besteCombo: 0, fehler: 0, bonus: null, eintrag: null, ansichten: [], ansicht: null });
         /** Gemerkte Runde wieder auf das Brett bringen. */
         async function wiederherstellen(st) {
             const lauf = ++z.lauf;
@@ -456,6 +634,8 @@
                     for (let i = 0; i < bis && i < z.r.loesung.length; i++) ziehe(z.r.loesung[i]);
                     const zuletzt = bis > 0 ? z.r.loesung[bis - 1] : z.r.letzterZug;
                     markiereZug(zuletzt, st.phase === 'ende' && z.loesungSan ? 'tk-richtig' : 'letzter');
+                    ansichtenAufbauen(bis);
+                    if (st.phase === 'ende' && z.loesungSan) { loesungAnhaengen(bis); z.ansicht = bis < z.r.loesung.length ? z.ansichten.length - 1 - (z.r.loesung.length - bis) : null; }
                 }
                 if (st.phase === 'ende') {
                     z.phase = 'ende'; z.sperre = true; z.laeuft = false;
@@ -514,10 +694,12 @@
             z.r = r; z.chess = new Chess(r.fen); z.schritt = 0; z.seite = z.chess.turn();
             z.hoechste = Math.max(z.hoechste, r.rating);
             markiereZug(r.letzterZug, 'letzter');
+            ansichtenAufbauen(0);
             z.phase = 'spiel'; z.sperre = false;
             if (z.modus === 'leiter') z.meldung = '';
             zeichne();
             if (r.letzterZug) gleiten(r.letzterZug.slice(0, 2), r.letzterZug.slice(2, 4));
+            if (z.letzterZugTon) zugTon(z.letzterZugTon.m, z.letzterZugTon.c); else if (r.letzterZug) Ton.zug();
         }
         function fehler(e) {
             // Sprint: Uhr anhalten, solange Lichess nicht liefert.
@@ -549,7 +731,9 @@
             const letzter = z.schritt === z.r.loesung.length - 1;
             const richtig = gespielt === erwartet || (letzter && z.chess.isCheckmate());
             z.wahl = null; z.ziele = [];
-            if (!richtig) return z.modus === 'sprint' ? sprintFehler(gespielt) : falsch(gespielt, erwartet);
+            zugTon(zug, z.chess);
+            if (!richtig) { Ton.falsch(); return z.modus === 'sprint' ? sprintFehler(gespielt) : falsch(gespielt, erwartet); }
+            ansichtDazu(gespielt, zug);
             z.schritt++;
             markiereZug(gespielt, 'tk-richtig');
             z.sperre = true;
@@ -560,7 +744,10 @@
             await warte(z.modus === 'sprint' ? 160 : 450);
             if (lauf !== z.lauf || z.phase !== 'spiel' || z.r.id !== raetselId) return;
             const antwort = z.r.loesung[z.schritt];
-            if (ziehe(antwort)) {
+            const az = ziehe(antwort);
+            if (az) {
+                ansichtDazu(antwort, az);
+                zugTon(az, z.chess);
                 z.schritt++;
                 markiereZug(antwort, 'letzter');
                 z.sperre = false;
@@ -584,6 +771,7 @@
                 zeichneSeite();
                 await warte(120);
             } else {
+                setTimeout(() => Ton.richtig(), z.chess && z.chess.isCheckmate() ? 450 : 120);
                 melde('✓ Gelöst!', 'gut');
                 await warte(650);
             }
@@ -624,6 +812,11 @@
             const zug = ziehe(erwartet);
             z.loesungSan = zug ? sanDeutsch(zug.san) : '';
             markiereZug(erwartet, 'tk-richtig');
+            // Loesung zum Durchgehen: richtiger Zug, dann der Rest der Loesung (mit › weiter).
+            ansichtDazu(erwartet, zug);
+            const hier = z.ansichten.length - 1;
+            loesungAnhaengen(z.schritt + 1);
+            z.ansicht = hier === z.ansichten.length - 1 ? null : hier;
             ende();
             z.meldung = 'Richtig wäre <b>' + esc(z.loesungSan) + '</b> gewesen.';
             z.meldungArt = 'schlecht';
@@ -727,6 +920,8 @@
 
         let zug = null;
         brett.addEventListener('pointerdown', ev => {
+            // Beim Zurueckblaettern: ein Klick aufs Brett fuehrt zur aktuellen Stellung zurueck.
+            if (z.ansicht !== null && z.ansicht !== undefined && z.phase === 'spiel') { z.ansicht = null; zeichneBrett(); return; }
             if (z.phase !== 'spiel' || z.sperre) return;
             const f = ev.target.closest('[data-sq]');
             if (!f) return;
@@ -783,8 +978,11 @@
                 else if (was === 'weiter') { z.phase = 'laden'; zeichneUeber(); weiter(); }
                 else if (was === 'joker') joker();
                 else if (was === 'stellung') { $('ueber').className = 'tk-ueber'; }
+                else if (was === 'ton') { Ton.setzen(!Ton.an()); zeichneSeite(); if (Ton.an()) Ton.zug(); }
                 return;
             }
+            const nv = ev.target.closest('[data-tk-nav]');
+            if (nv) { blaettern(nv.dataset.tkNav); return; }
             const u = ev.target.closest('[data-tk-umwandlung]');
             if (u && z.umwandlung) {
                 const { von, nach } = z.umwandlung; z.umwandlung = null;
@@ -799,11 +997,18 @@
             eintragen(f);
         });
 
+        document.addEventListener('keydown', ev => {
+            if (!wurzel.isConnected || !z.r || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+            if (ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
+            const was = { ArrowLeft: '-1', ArrowRight: '1', Home: 'anfang', End: 'ende' }[ev.key];
+            if (was) { ev.preventDefault(); blaettern(was); }
+        });
+
         const gemerkt = standLesen(z.modus);
         zeichne();
         if (gemerkt) wiederherstellen(gemerkt);
         listeLaden();
-        return { z, start, spielerZug, joker, ende, modusWechsel, eintragen };
+        return { z, start, spielerZug, joker, ende, modusWechsel, eintragen, blaettern };
     }
 
     /* ── Eigene Seite: Bestenliste ──────────────────────────────────── */
@@ -861,7 +1066,7 @@
             w._liste = Bestenseite(w);
         });
     }
-    window.Taktik = { los, sanDeutsch, bonusFuer };
+    window.Taktik = { los, sanDeutsch, bonusFuer, Ton };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los);
     else los();
 })();

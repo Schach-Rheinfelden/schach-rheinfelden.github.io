@@ -1043,7 +1043,9 @@
         const aktiv = () => !hub || hub.aktivId === id;
         (function () {
             const p = Adresse.lesen();
-            if ((!hub || p.serie === id) && (p.bereich || p.turnier || p.reiter)) wunsch = p;
+            // Auch alte Links ohne (oder mit veraltetem) serie= finden ihr Turnier: Steht es in dieser Serie, gilt der Link ihr.
+            const meins = !hub || p.serie === id || (p.turnier && links.some(l => l.id === p.turnier));
+            if (meins && (p.bereich || p.turnier || p.reiter)) wunsch = p;
         })();
         const api = {
             id, block,
@@ -1054,7 +1056,8 @@
             zusammenfassung: () => zusammenfassung(),
             anwenden: p => anwenden(p),
             melde: m => melde(m),
-            binden: () => binden()
+            binden: () => binden(),
+            hatTurnier: tid => links.some(l => l.id === tid)
         };
 
         if (!links.length) {
@@ -1141,7 +1144,9 @@
                 live, naechstes, fuehrend: gw[0] || null, wertung: cfg.wertung && !einzel };
         }
         function zustandJetzt() {
-            const zu = { serie: hub ? id : '', bereich: '', turnier: '', reiter: '' };
+            // serie= immer mitschreiben - so fuehren geteilte Links auch dann noch in diese Serie,
+            // wenn spaeter weitere Serien dazukommen (und die Seite mit einer Uebersicht beginnt).
+            const zu = { serie: id, bereich: '', turnier: '', reiter: '' };
             if (z.bereich === 'turnier') {
                 const t = aktivesTurnier();
                 if (t && !einzel) zu.turnier = t.id;
@@ -1970,7 +1975,7 @@
         else notfall();
     }
 
-    /** Mehrere Bloecke auf einer Seite: zuerst eine Karte pro Serie, ein Klick oeffnet sie. */
+    /** Zuerst eine Karte pro Serie (auch bei nur einer), ein Klick oeffnet sie. */
     function Hub(bloecke) {
         const kopf = document.createElement('div');
         kopf.className = 'ot-hub';
@@ -2015,8 +2020,8 @@
         }
         function zeichneLeiste() {
             kopf.innerHTML = '<div class="ot-hub-leiste"><button type="button" class="ot-knopf" data-ot-hub="">← Alle Serien</button>'
-                + '<div class="ot-hub-serien">' + hub.serien.map(s => '<button type="button" class="ot-pille' + (s.id === hub.aktivId ? ' aktiv' : '')
-                    + '" data-ot-hub="' + esc(s.id) + '">' + esc(s.name()) + '</button>').join('') + '</div>'
+                + (hub.serien.length < 2 ? '<div class="ot-hub-serien"></div>' : '<div class="ot-hub-serien">' + hub.serien.map(s => '<button type="button" class="ot-pille' + (s.id === hub.aktivId ? ' aktiv' : '')
+                    + '" data-ot-hub="' + esc(s.id) + '">' + esc(s.name()) + '</button>').join('') + '</div>')
                 + '<button type="button" class="ot-knopf ot-link-knopf" data-ot-link title="Direkten Link auf diese Ansicht kopieren">🔗 Link</button></div>';
         }
         function uebersicht(modus) {
@@ -2033,8 +2038,11 @@
             if (modus) { if (s.bereit) s.melde(modus); else Adresse.schreiben({ serie: s.id }, modus); }
         }
         hub.ausAdresse = function (p, modus, nachZurueck) {
-            const s = p.serie ? hub.serien.find(x => x.id === p.serie) : null;
-            if (!s) return uebersicht(modus);
+            let s = p.serie ? hub.serien.find(x => x.id === p.serie) : null;
+            // Alter Link (aus der Zeit mit nur einer Serie) oder umbenannte Serie: ueber das Turnier finden.
+            if (!s && p.turnier) s = hub.serien.find(x => x.hatTurnier(p.turnier)) || null;
+            // Link ohne Serie (z. B. ...&bereich=turniere): Uebersicht zeigen und die Adresse aufraeumen.
+            if (!s) return uebersicht(modus || 'replace');
             zeigen(s, modus);
             if (nachZurueck) s.anwenden(p);
         };
@@ -2074,7 +2082,8 @@
         }
         const neu = Array.from(document.querySelectorAll('.online-turniere')).filter(b => !b.dataset.otGestartet);
         neu.forEach(b => { b.dataset.otGestartet = '1'; });
-        if (neu.length > 1 && !hubInstanz) hubInstanz = Hub(neu);
+        // Immer zuerst die Serien-Uebersicht - auch wenn es (noch) nur eine Serie gibt.
+        if (neu.length && !hubInstanz) hubInstanz = Hub(neu);
         else neu.forEach(b => einzelneSerien.push(Serie(b, null, slug(b.dataset.id || b.dataset.serie))));
         if (!start._zurueck) {
             start._zurueck = true;

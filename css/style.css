@@ -6290,3 +6290,11 @@ body.light-theme .ot-hinweis-karte { background: #ffffff; border-color: rgba(212
 .tk-ton { position: absolute; top: -0.3rem; right: -0.3rem; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--glass-border); background: var(--glass-bg); font-size: 1.05rem; cursor: pointer; }
 .tk-ton:hover, .tk-ton:focus-visible { border-color: var(--accent-color); }
 @media (max-width: 480px) { .tk-nav-text { min-width: 0; flex: 1 1 auto; font-size: 0.78rem; } .tk-nav-knopf { width: 36px; } }
+/* Online-Turniere: Angemeldete eines geplanten Turniers */
+.ot-angemeldet { margin-top: 1.4rem; text-align: left; }
+.ot-angemeldet + .ot-angemeldet { padding-top: 1rem; border-top: 1px solid var(--glass-border); }
+.ot-angemeldet-titel { margin: 0 0 0.5rem; font-size: 0.85rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-color); }
+.ot-angemeldet-titel small { margin-left: 0.4rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+.ot-angemeldet-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.35rem 1rem; margin: 0; padding-left: 1.4rem; }
+.ot-angemeldet-liste li { padding: 0.2rem 0; color: var(--text-secondary); }
+.ot-angemeldet-liste b { color: var(--text-primary); }

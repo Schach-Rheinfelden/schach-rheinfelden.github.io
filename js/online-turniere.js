@@ -436,6 +436,17 @@
         if (t.status === 'fertig') cacheSchreiben('p:' + t.uid, t.spieler);
     }
 
+    /** Wer hat sich fuer ein GEPLANTES Turnier schon angemeldet? (Lichess liefert sie
+        vor dem Start in derselben Liste wie spaeter die Rangliste.) Nicht zwischengespeichert -
+        Anmeldungen aendern sich laufend. */
+    async function angemeldeteLaden(t) {
+        const { zeilen } = await streamLesen(API + pfad(t) + t.id + '/results', 1000);
+        t.angemeldet = zeilen.map(e => ({ name: e.username || e.name || '?', titel: e.title || '', rating: e.rating || 0 }))
+            .sort((a, b) => (b.rating - a.rating) || a.name.localeCompare(b.name, 'de'));
+        t.angemeldetZeit = Date.now();
+        return t.angemeldet;
+    }
+
     function spielerAusErgebnis(t) {
         return (e, i) => ({
             rang: Number(e.rank) || i + 1,
@@ -1165,6 +1176,8 @@
         /* ── Kopf der Serie ──────────────────────────────────────────── */
         const turnierTitel = t => (t.nr ? '#' + t.nr + ' · ' : '') + esc(t.name);
         // Nur wer wirklich gespielt hat - Angemeldete ohne Partie zaehlen nicht als Teilnehmer.
+        /** Wird noch eine Rangliste geladen? (Geplante Turniere haben keine - dort gibt es nichts zu warten.) */
+        function laedtNoch() { return serie().some(t => t.status !== 'geplant' && !t.spieler); }
         function alleSpielerKeys() { const n = new Set(); serie().filter(t => t.status !== 'geplant').forEach(t => (t.spieler || t.spielerTeil || []).forEach(p => { if (p.leistung || p.punkte > 0) n.add(p.key); })); return n; }
 
         function zeichneHeld() {
@@ -1200,7 +1213,7 @@
             const haupt = z.bereich === 'turnier' ? 'turniere' : z.bereich;
             const chip = x => '<span class="ot-zahl-chip">' + x + '</span>';
             el.navi.hidden = einzel;
-            el.navi.innerHTML = einzel ? '' : [['gesamt', '🏆 Gesamtwertung', gewertete().length], ['turniere', '📅 Turniere', z.turniere.length], ['spieler', '👥 Spieler', alleSpielerKeys().size || '…']]
+            el.navi.innerHTML = einzel ? '' : [['gesamt', '🏆 Gesamtwertung', gewertete().length], ['turniere', '📅 Turniere', z.turniere.length], ['spieler', '👥 Spieler', alleSpielerKeys().size || (laedtNoch() ? '…' : 0)]]
                 .filter(([k]) => k !== 'gesamt' || (cfg.wertung && serie().length))
                 .map(([k, l, n]) => '<button type="button" class="ot-reiter' + (haupt === k ? ' aktiv' : '') + '" data-ot-bereich="' + k + '">' + l + ' ' + chip(n) + '</button>').join('');
 
@@ -1231,7 +1244,7 @@
             if (z.bereich === 'spieler') return zeichneSpielerVerzeichnis();
             const t = aktivesTurnier();
             if (!t) { if (einzel) { el.ansicht.innerHTML = ''; return; } z.bereich = 'turniere'; return zeichne(); }
-            if (t.status === 'geplant') { if (einzel) { el.ansicht.innerHTML = ''; return; } return zeichneGeplant(t); }
+            if (t.status === 'geplant') { if (einzel) { angemeldeteAuffrischen(t); el.ansicht.innerHTML = '<div class="ot-karte">' + angemeldetHtml(t) + '</div>'; return; } return zeichneGeplant(t); }
             if (z.tab === 'kreuz') return zeichneKreuz(t);
             if (z.tab === 'partien') return zeichnePartien(t);
             return zeichneRangliste(t);
@@ -1281,12 +1294,30 @@
                 + abschnitt('♟️ Weitere Turniere', cfg.wertung ? 'Ohne Gesamtwertung' : '') + gruppe(weitere);
         }
 
+        /** Liste der Angemeldeten eines geplanten Turniers. */
+        function angemeldetHtml(t, mitTitel) {
+            const liste = t.angemeldet;
+            const kopf = mitTitel ? '<h4 class="ot-angemeldet-titel">' + esc(t.name) + ' <small>' + esc(datumText(t.start)) + '</small></h4>' : '<h4 class="ot-angemeldet-titel">Angemeldet' + (liste && liste.length ? ' (' + liste.length + ')' : '') + '</h4>';
+            if (!liste) return '<div class="ot-angemeldet">' + kopf + '<p class="ot-leise">Anmeldungen werden geladen …</p></div>';
+            if (!liste.length) return '<div class="ot-angemeldet">' + kopf + '<p class="ot-leise">Noch niemand angemeldet – sei die oder der Erste!</p></div>';
+            return '<div class="ot-angemeldet">' + kopf + '<ol class="ot-angemeldet-liste">' + liste.map(p => '<li><b>' + titelTag(p.titel) + esc(p.name) + '</b>'
+                + (p.rating ? ' <small>' + p.rating + '</small>' : '') + '</li>').join('') + '</ol></div>';
+        }
+        /** Angemeldete holen, wenn noch nicht da oder aelter als 2 Minuten - dann neu zeichnen. */
+        function angemeldeteAuffrischen(t) {
+            if (t.status !== 'geplant' || t.angemeldetLaedt || (t.angemeldet && Date.now() - (t.angemeldetZeit || 0) < 120000)) return;
+            t.angemeldetLaedt = true;
+            angemeldeteLaden(t).catch(() => { if (!t.angemeldet) t.angemeldet = []; })
+                .then(() => { t.angemeldetLaedt = false; if ((z.bereich === 'turnier' && z.aktiv === t.uid) || z.bereich === 'spieler' || einzel) zeichneMitFokus(); });
+        }
         function zeichneGeplant(t) {
+            angemeldeteAuffrischen(t);
             el.ansicht.innerHTML = '<div class="ot-karte ot-mittig-karte"><div class="ot-bald-symbol" aria-hidden="true">⏳</div>'
                 + '<h3 class="ot-mittel">Dieses Turnier hat noch nicht begonnen</h3>'
-                + '<p>' + esc(datumText(t.start)) + ' · ' + bisStart(t) + ' · ' + (t.spielerZahl || 0) + ' angemeldet</p>'
+                + '<p>' + esc(datumText(t.start)) + ' · ' + bisStart(t) + ' · ' + ((t.angemeldet ? t.angemeldet.length : t.spielerZahl) || 0) + ' angemeldet</p>'
                 + teamHinweis(t, 'mittig')
-                + '<a class="btn btn-primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">Auf Lichess beitreten ↗</a></div>';
+                + '<a class="btn btn-primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">Auf Lichess beitreten ↗</a>'
+                + angemeldetHtml(t) + '</div>';
         }
 
         /* ── Spieler der ganzen Serie ────────────────────────────────── */
@@ -1310,6 +1341,15 @@
 
         function zeichneSpielerVerzeichnis() {
             const alle = Array.from(serienSpieler().values());
+            // Noch kein Turnier gespielt: statt einer leeren Tabelle die Anmeldungen der geplanten zeigen.
+            const geplant = serie().filter(t => t.status === 'geplant').sort((a, b) => new Date(a.start) - new Date(b.start));
+            if (!alle.length && !laedtNoch() && geplant.length) {
+                geplant.forEach(angemeldeteAuffrischen);
+                el.ansicht.innerHTML = '<div class="ot-karte"><h3 class="ot-mittel">👥 Spieler der Serie</h3>'
+                    + '<p class="ot-leise">Noch ist kein Turnier gespielt. Wer schon dabei ist:</p>'
+                    + geplant.map(t => angemeldetHtml(t, true)).join('') + '</div>';
+                return;
+            }
             const q = z.svSuche.trim().toLowerCase();
             const sortierer = {
                 gp: (a, b) => (b.gp - a.gp) || (a.bester - b.bester) || a.name.localeCompare(b.name, 'de'),
@@ -1332,7 +1372,7 @@
                 + (zeig.map(e => '<tr class="klickbar" data-ot-serienspieler="' + esc(e.key) + '"><td><b>' + titelTag(e.titel) + esc(e.name) + '</b> <small>' + (e.rating || '') + '</small></td>'
                     + '<td class="r">' + e.teil + '</td><td class="r">' + platzText(e.bester) + '</td><td class="r">' + (e.siege || '–') + '</td><td class="r">' + (e.podest || '–') + '</td>'
                     + '<td class="r">' + pkt(e.punkte) + '</td>' + (cfg.wertung ? '<td class="r gold">' + (e.gpRang ? pkt(e.gp) + ' <small>(' + e.gpRang + '.)</small>' : '–') + '</td>' : '') + '</tr>').join('')
-                    || '<tr><td colspan="' + (cfg.wertung ? 7 : 6) + '" class="ot-leer">' + (alle.length ? 'Kein Spieler gefunden.' : 'Ranglisten werden geladen …') + '</td></tr>')
+                    || '<tr><td colspan="' + (cfg.wertung ? 7 : 6) + '" class="ot-leer">' + (alle.length ? 'Kein Spieler gefunden.' : laedtNoch() ? 'Ranglisten werden geladen …' : 'Noch keine Spieler – sobald das erste Turnier gespielt ist, stehen hier alle Teilnehmenden.') + '</td></tr>')
                 + '</tbody></table></div>'
                 + (zeig.length < liste.length ? '<div class="ot-mittig"><button type="button" class="ot-knopf" data-ot-mehr="svMehr">Alle ' + liste.length + ' Spieler anzeigen</button></div>' : '')
                 + '</div>';
@@ -1613,7 +1653,7 @@
                     + '<td class="r">' + r.teil + '/' + turniere.length + '</td>'
                     + r.zellen.map(c => c ? '<td class="r' + (c.gestrichen ? ' gestrichen' : '') + '" title="Platz ' + c.rang + (c.gestrichen ? ' (gestrichen)' : '') + '">' + pkt(c.wert) + '<small> · ' + c.rang + '.</small></td>' : '<td class="r ot-leise">–</td>').join('')
                     + '<td class="r gold gross">' + pkt(r.summe) + '</td></tr>').join('')
-                    || '<tr><td colspan="' + (turniere.length + 4) + '" class="ot-leer">' + (q ? 'Kein Spieler gefunden.' : 'Ranglisten werden geladen …') + '</td></tr>')
+                    || '<tr><td colspan="' + (turniere.length + 4) + '" class="ot-leer">' + (q ? 'Kein Spieler gefunden.' : fehlt.length ? 'Ranglisten werden geladen …' : 'Noch keine Einträge.') + '</td></tr>')
                 + '</tbody></table></div>'
                 + (zeig.length < gefiltert.length ? '<div class="ot-mittig"><button type="button" class="ot-knopf" data-ot-mehr="gpMehr">Alle ' + gefiltert.length + ' Spieler anzeigen</button></div>' : '')
                 + '<div class="ot-fussleiste"><span>' + turniere.map(t => '#' + t.nr + ' = ' + esc(t.name) + ', ' + kurzDatum(t.start)).join(' · ') + '</span></div></div>';
@@ -1744,6 +1784,11 @@
                 if (z.bereich !== 'turnier' || z.aktiv === t.uid) zeichneMitFokus(); else zeichneSchalter();
                 if (hub) hub.melden();
             }
+            // Geplante Turniere: Anmeldungen holen, sobald man sie ansieht (zeichneGeplant /
+            // Spieler-Bereich). Ist gerade eines davon offen, gleich jetzt.
+            const offen = aktivesTurnier();
+            if (offen && offen.status === 'geplant') angemeldeteAuffrischen(offen);
+            if (z.bereich === 'spieler') zeichneMitFokus();
         })();
         return api;
     }

@@ -949,8 +949,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=7"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=7"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=9"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=9"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
 
@@ -967,6 +967,10 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 * **Fehler:** 10 Sekunden Abzug, Combo weg, weiter mit dem nächsten Rätsel.
 * **Combo-Bonus:** bei 5 / 12 / 20 / 30 richtigen in Folge +3 / +5 / +7 / +10 Sekunden, danach alle 10 weiteren nochmals +10.
 * Am Ende: gelöste Rätsel, Fehler, beste Combo, höchste erreichte Stärke.
+
+**Züge ansehen:** Unter dem Brett blättert man mit ⏮ ‹ › ⏭ (oder den Pfeiltasten ← →) durch die Züge des Rätsels und zurück **durch die ganze Partie**, aus der das Rätsel stammt (Lichess liefert sie mit). ⏮ springt erst zur Rätselstellung, beim zweiten Mal zum Partieanfang. Unter dem Brett steht immer der Zug zur gezeigten Stellung, z. B. „Aktuelle Stellung · 3… Sf6“. Beim Blättern ist das Brett gesperrt; ein Klick darauf führt zurück zur aktuellen Stellung. Nach einem Fehler in der Leiter lässt sich so die ganze Lösung durchgehen.
+
+**Ton:** Zug, Schlagen, Schach, Matt sowie richtig/falsch – mit 🔊/🔇 oben in der Seitenleiste ein- und ausschalten (Vorgabe: an; der Browser merkt sich die Wahl). Die Töne werden im Browser erzeugt, es gibt keine Tondateien. Drei Klangsätze stehen bereit (`KLANGSATZ` oben in `js/taktik.js`: `holz`, `marimba`, `leise`); `klangprobe-taktik.html` spielt sie zum Vergleich vor (lokal öffnen, nicht hochladen).
 
 **Weiterspielen:** Der Browser merkt sich je Modus die laufende Runde **bis zu 6 Stunden** – auch nach Seitenwechsel, Neuladen oder Schliessen des Tabs; beide Modi behalten ihren Stand nebeneinander. Die Leiter wartet einfach; beim Sprint läuft die Uhr weiter (wie bei Lichess) – ist sie bei der Rückkehr abgelaufen, erscheint die Endkarte zum Eintragen. 6 Stunden, weil die Startmarke für die Bestenliste so lange gilt (Grenze des Google-Zwischenspeichers). „Nochmal“ beginnt bewusst eine neue Runde.
 

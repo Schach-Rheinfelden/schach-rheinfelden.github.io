@@ -1928,7 +1928,12 @@
        DIREKTE LINKS UND MEHRERE SERIEN
        ═══════════════════════════════════════════════════════════════════ */
 
-    function nurText(html) { const d = document.createElement('div'); d.innerHTML = html; return d.textContent.replace(/\s+/g, ' ').trim(); }
+    /** HTML -> reiner Text; Zeilenumbrueche (<br>, Absaetze) bleiben erhalten. */
+    function nurText(html) {
+        const d = document.createElement('div');
+        d.innerHTML = String(html).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6])>/gi, '$&\n');
+        return d.textContent.split('\n').map(z => z.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+    }
 
     function slug(text) {
         return String(text || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
@@ -2016,7 +2021,8 @@
                 + '<span class="ot-serienkarte-fuss"><span>' + (d.einzel ? 'Zum Turnier' : 'Zur Serie') + '</span><span aria-hidden="true">→</span></span></button>';
         }
         function zeichneUebersicht() {
-            kopf.innerHTML = '<div class="ot-serien-karten">' + hub.serien.map(karte).join('') + '</div>';
+            // Nur eine Serie: die Karte breit wie der Serienkopf, statt allein in einer schmalen Spalte.
+            kopf.innerHTML = '<div class="ot-serien-karten' + (hub.serien.length === 1 ? ' eine' : '') + '">' + hub.serien.map(karte).join('') + '</div>';
         }
         function zeichneLeiste() {
             kopf.innerHTML = '<div class="ot-hub-leiste"><button type="button" class="ot-knopf" data-ot-hub="">← Alle Serien</button>'

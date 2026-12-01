@@ -104,6 +104,9 @@ async function initApp() {
             const cyEl = document.getElementById('current-year');
             if (cyEl) cyEl.textContent = new Date().getFullYear();
             initScrollAnimations();
+            // Turnier-Fenster auch ueber einer Unterseite: ?page=...&tournament=4
+            const turnierAufSeite = urlParams.get('tournament');
+            if (turnierAufSeite) window.openTournamentModal(/^\d+$/.test(turnierAufSeite.trim()) ? parseInt(turnierAufSeite, 10) : turnierAufSeite.trim());
             return;
         }
 
@@ -169,6 +172,7 @@ function openTournamentFromUrl(rawId) {
             return;
         }
         if (versuche < 40) setTimeout(versuchen, 150); // max. ca. 6 Sekunden
+        else if (typeof window.openTournamentModal === 'function') window.openTournamentModal(id); // laedt selbst nach
     };
     setTimeout(versuchen, 100);
 }
@@ -2869,9 +2873,21 @@ window.closeEventModal = function () {
     clearModalUrlParams();
 };
 
-window.openTournamentModal = function (id) {
+window.openTournamentModal = function (id, nachgeladen) {
     const tournament = globalTournamentsData.find(t => t.id === id);
-    if (!tournament) return;
+    if (!tournament) {
+        // Auf einer ?page=-Seite (z. B. Open Rheinfelden) sind die Turniere nicht geladen -
+        // dann einmal nachladen und erneut versuchen (Klick im Menue "Turniere" oder ?tournament= im Link).
+        if (!nachgeladen) {
+            fetchDataCSV('./data/tournaments.csv').then(daten => {
+                if (Array.isArray(daten) && daten.length) {
+                    if (!globalTournamentsData.length) globalTournamentsData = daten;
+                    window.openTournamentModal(id, true);
+                }
+            }).catch(e => console.error('Turniere konnten nicht geladen werden:', e));
+        }
+        return;
+    }
 
     const modalBody = document.getElementById('tournament-modal-body');
 

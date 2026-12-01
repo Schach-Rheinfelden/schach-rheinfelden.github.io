@@ -5976,7 +5976,7 @@ body.light-theme .ot-modal .ot-zu { background: rgba(255, 255, 255, 0.9); border
 
 /* Online-Turniere: mehrere Serien - Uebersicht mit einer Karte pro Serie */
 .ot-hub { margin-bottom: 1.5rem; scroll-margin-top: 90px; }
-.ot-serien-karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.25rem; }
+.ot-serien-karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
 .ot-serienkarte { display: flex; flex-direction: column; gap: 0.7rem; width: 100%; padding: 1.6rem; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: var(--transition); }
 .ot-serienkarte:hover, .ot-serienkarte:focus-visible { transform: translateY(-3px); border-color: rgba(212, 175, 55, .55); box-shadow: var(--gold-glow); }
 .ot-serienkarte.live { border-color: rgba(16, 185, 129, .5); }
@@ -5987,6 +5987,17 @@ body.light-theme .ot-modal .ot-zu { background: rgba(255, 255, 255, 0.9); border
 .ot-serienkarte-infos { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.88rem; color: var(--text-secondary); }
 .ot-serienkarte-infos b { color: var(--text-primary); }
 .ot-serienkarte-fuss { display: flex; justify-content: space-between; margin-top: auto; padding-top: 0.9rem; border-top: 1px solid var(--glass-border); font-weight: 600; color: var(--accent-color); }
+.ot-serienkarte-text { font-size: 0.92rem; line-height: 1.55; color: var(--text-secondary); white-space: pre-line; }
+/* Nur eine Serie: breite Karte wie der Serienkopf */
+.ot-serien-karten.eine { grid-template-columns: 1fr; }
+.ot-serien-karten.eine .ot-serienkarte { padding: 2rem 2rem 1.6rem; }
+.ot-serien-karten.eine .ot-serienkarte-name { font-size: clamp(1.6rem, 3vw, 2.1rem); }
+.ot-serien-karten.eine .ot-serienkarte-text { max-width: 46rem; font-size: 0.98rem; }
+.ot-serien-karten.eine .ot-serienkarte-infos { flex-direction: row; flex-wrap: wrap; gap: 0.35rem 1.4rem; }
+.ot-serien-karten.eine .ot-serienkarte-fuss { justify-content: flex-start; gap: 0.6rem; }
+@media (max-width: 600px) {
+  .ot-serien-karten.eine .ot-serienkarte { padding: 1.6rem 1.6rem 1.4rem; }
+}
 .ot-hub-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .ot-hub-serien { display: flex; flex-wrap: wrap; gap: 0.4rem; flex: 1 1 auto; }
 .ot-link-knopf { margin-left: auto; font-size: 0.82rem; }
@@ -6079,10 +6090,19 @@ body.light-theme .ot-hinweis-karte { background: #ffffff; border-color: rgba(212
     .ot-held-bild { position: static; flex: 0 0 calc(100% + 4rem); width: auto; height: 170px; margin: 0 -2rem 0.25rem;
         -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%); mask-image: linear-gradient(to bottom, #000 55%, transparent 100%); }
 }
-/* Karte in der Uebersicht: Bild als Kopfstreifen */
-.ot-serienkarte.mit-bild { padding-top: 0; overflow: hidden; }
-.ot-serienkarte-bild { display: block; height: 150px; margin: 0 -1.6rem 0.3rem; background-size: cover; background-position: center; border-bottom: 1px solid var(--glass-border); transition: transform .5s; }
+/* Karte in der Uebersicht: schmal = Bild oben, weich nach unten auslaufend */
+.ot-serienkarte.mit-bild { position: relative; padding-top: 0; overflow: hidden; }
+.ot-serienkarte-bild { display: block; height: 150px; margin: 0 -1.6rem -0.4rem; background-size: cover; background-position: center; transition: transform .5s;
+    -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%); mask-image: linear-gradient(to bottom, #000 55%, transparent 100%); }
 .ot-serienkarte:hover .ot-serienkarte-bild { transform: scale(1.04); }
+/* Nur eine Serie (breite Karte): Bild rechts in der Karte, weich nach links auslaufend - wie im Serienkopf */
+@media (min-width: 761px) {
+    .ot-serien-karten.eine .ot-serienkarte.mit-bild { padding-top: 2rem; }
+    .ot-serien-karten.eine .ot-serienkarte.mit-bild > :not(.ot-serienkarte-bild) { position: relative; z-index: 1; max-width: 60%; }
+    .ot-serien-karten.eine .ot-serienkarte.mit-bild > .ot-serienkarte-fuss { max-width: none; }
+    .ot-serien-karten.eine .ot-serienkarte-bild { position: absolute; top: 0; right: 0; bottom: 0; width: 48%; height: auto; margin: 0;
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, .55) 30%, #000 70%); mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, .55) 30%, #000 70%); }
+}
 /* Countdown-Reiter: schmaler Bildstreifen oben in der Karte */
 .ot-hinweis-karte.mit-bild { padding-top: 0; overflow: hidden; }
 .ot-hinweis-bild { height: 96px; margin: 0 -1.2rem 0.35rem; background-size: cover; background-position: center; }

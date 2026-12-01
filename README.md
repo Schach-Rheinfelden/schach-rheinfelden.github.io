@@ -839,13 +839,15 @@ Das Blatt ist eine **Matrix**: Jede Zeile **mit Link** ist ein Turnier. Eine Zei
 | `punkte` | Punkte für Platz 1, 2, 3 … – z. B. `10,8,6,5,4,3,2,1` (Vorgabe). Auch `10-8-6` geht. | – |
 | `teilnahme` | Zusatzpunkte für jede gespielte Teilnahme (Vorgabe `1`, `0` = keine). | – |
 | `streich` | Anzahl **Streichresultate**: So viele schlechteste Ergebnisse je Spieler fallen aus der Gesamtwertung (Vorgabe `0`). | – |
-| `kurzname` | Kurzname für Links, z. B. `jans` → `…&serie=jans`. Leer = aus dem Namen gebildet (`jans-online-turniere`). | – |
+| `kurzname` | Kurzname für Links, z. B. `jans` → `…&serie=jans`. Leer = aus dem Namen gebildet (`jans-online-turniere`). **Tipp:** fest setzen – dann bleiben geteilte Links auch nach einer Umbenennung der Serie gültig. | – |
 | `beschreibung` | Kurzer Text unter dem Seriennamen: im Kopf der Serie (mit Formatierung) und – bei mehreren Serien – auf ihrer Karte in der Übersicht (als reiner Text). | – |
 | `bild` | Bild der Serie – Link (z. B. Cloudinary) oder Pfad `assets/…`, wie bei News und Terminen. Erscheint im Kopf der Serie (rechts, weich auslaufend; auf dem Handy als Streifen oben), als Bildstreifen auf ihrer Karte in der Übersicht und oben in der Karte des Countdown-Reiters. Querformat wirkt am besten. | – |
 | `team` | Lichess-Team, dem man **vorher beitreten muss** – Link (`https://lichess.org/team/schach-rheinfelden`) oder Kurzname (`schach-rheinfelden`). Gilt für alle Turniere der Serie. | Team nur für dieses Turnier (überschreibt das der Serie). |
 | `werbung` | `nein` = kein Turnier dieser Serie im Countdown-Reiter. | `nein` = dieses Turnier nie im Countdown-Reiter. |
 | `anzeigen` | `nein` = ganze Serie ausblenden (ohne Zeilen zu löschen). | `nein` = dieses Turnier ausblenden. |
 | `notiz` | frei, erscheint nirgends | frei, erscheint nirgends |
+
+**Geteilte Links bleiben gültig:** Jeder Link enthält `serie=…`, auch solange es nur eine Serie gibt. Kommt später eine zweite Serie dazu, öffnet ein alter Link trotzdem die richtige Serie. Ältere Links ohne `serie=` (oder mit altem Seriennamen) werden über die Turnier-ID der passenden Serie zugeordnet. Die Seite beginnt immer mit der Serien-Übersicht (auch bei nur einer Serie); ein Link ohne Serie und ohne Turnier – z. B. `?page=online-turniere&bereich=turniere` – landet dort.
 
 Nur `serie` und `link` sind nötig; alle anderen Spalten dürfen leer bleiben. Ja/Nein-Felder wie überall (`ja`, `x`, `1` … / `nein`, `0` …).
 
@@ -870,7 +872,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=15"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=17"></script>
 ```
 
 ### Was Besucher sehen

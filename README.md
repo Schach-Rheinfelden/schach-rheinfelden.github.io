@@ -225,7 +225,7 @@ id;date;category;title;author;color;image;content;gallery;bildImModal;bildAlsHin
 * `image` – URL oder Pfad zum Hauptbild.
 * `content` – Vollständiger Text oder HTML-Code (siehe Abschnitt 3).
 * `gallery` – Optionale Bildergalerie (mit `||` getrennt, siehe Abschnitt 4).
-* `bildImModal` – `ja` zeigt das Hauptbild zusätzlich gross im Detailfenster.
+* `bildImModal` – `ja` zeigt das Hauptbild zusätzlich gross im Detailfenster. Statt `ja` geht auch `oben`, `unten` oder eine Prozentzahl wie `15%`: Dann zeigt das Fenster einen anderen Ausschnitt (0 % = oberer Bildrand, 100 % = unterer). Praktisch bei Hochformaten, damit das Gesicht statt des Bauchs zu sehen ist – die Kachel bleibt unverändert.
 * `bildAlsHintergrund` – `ja` legt das Bild als Hintergrund über die ganze Kachel (Text erscheint weiss darüber).
 
 > **Kachelhöhe:** Steht eine Kachel **ohne Bild** neben einer **mit Bild**, füllt ihr Text den zusätzlichen Platz automatisch aus, statt Leerraum zu lassen.
@@ -255,7 +255,7 @@ id;date;endDate;time;endTime;category;color;title;author;location;locationUrl;im
 * `locationUrl` – Link zu Google Maps / OpenStreetMap.
 * `image` / `gallery` – Optionales Bild bzw. Fotogalerie.
 * `content` – Ausführliche Beschreibung, Zeitplan oder Links.
-* `bildImModal` – `ja` zeigt das Bild zusätzlich gross im Detailfenster.
+* `bildImModal` – `ja` zeigt das Bild zusätzlich gross im Detailfenster. Auch `oben`, `unten` oder `15%` für einen anderen Ausschnitt (siehe News).
 
 > Termine ab heute erscheinen unter **Anstehende Termine**; vergangene lassen sich im Archiv einsehen. Jeder Termin kann einzeln oder gesammelt als **Kalenderdatei (.ics)** heruntergeladen werden.
 
@@ -298,7 +298,7 @@ id;name;description;image;bildImModal;link;linkText;content;showInMenu;kategorie
 * `name` – Kurzer Anzeigename auf der Karte, im Menü und im Detailfenster (z. B. `AJGP`, `SMM`).
 * `description` – Fliesstext, der auf der Kartenrückseite und im Detailfenster unter dem Titel erscheint. **Tipp:** Bei Abkürzungen hier den vollen Namen einführen, z. B. *„Der Aargauer Jugendschach-Grand-Prix (AJGP) ist die Turnierserie …"*.
 * `image` – Optionales Logo/Bild als Kartenhintergrund.
-* `bildImModal` – `ja` zeigt das Bild zusätzlich gross im Detailfenster.
+* `bildImModal` – `ja` zeigt das Bild zusätzlich gross im Detailfenster. Auch `oben`, `unten` oder `15%` für einen anderen Ausschnitt (siehe News).
 * `link` / `linkText` – Ziel und Beschriftung des Knopfes auf der Kartenrückseite.
 * `content` – Ausführlicher Inhalt des Detailfensters (Text oder HTML).
 * `showInMenu` – `ja` nimmt das Turnier in die Navigationsleiste auf (siehe Abschnitt 10).

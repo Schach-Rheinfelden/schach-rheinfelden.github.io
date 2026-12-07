@@ -3341,12 +3341,26 @@ window.generateICSFromEvents = function (events, filename) {
 window.renderModalHeaderImage = function (item, title) {
     if (!item || !item.image || String(item.image).trim() === '') return '';
     const val = String(item.bildImModal || item.showImageInModal || item.showModalImage || item.imageInModal || item.modalImage || '').trim().toLowerCase();
-    if (val === 'ja' || val === 'true' || val === '1' || val === 'yes') {
+    // Spalte "bildImModal":
+    //   ja                 -> Bild oben im Fenster, Ausschnitt aus der Mitte
+    //   oben / unten       -> Ausschnitt vom oberen bzw. unteren Bildrand
+    //   10%  (oder ja, 10%) -> Ausschnitt genau festlegen: 0 % = ganz oben, 100 % = ganz unten
+    // Die Kachel bleibt davon unberuehrt - nur der Ausschnitt im Fenster verschiebt sich.
+    // So sitzt bei einem Hochformat das Gesicht im Bild statt der Bauch.
+    let hoehe = null;
+    const prozent = val.match(/(\d{1,3}(?:[.,]\d+)?)\s*%/);
+    if (prozent) hoehe = Math.min(100, parseFloat(prozent[1].replace(',', '.'))) + '%';
+    else if (/\b(oben|top)\b/.test(val)) hoehe = '0%';
+    else if (/\b(unten|bottom)\b/.test(val)) hoehe = '100%';
+    else if (/\b(mitte|center)\b/.test(val)) hoehe = '50%';
+    const an = hoehe !== null || /^(ja|true|1|yes)\b/.test(val);
+    if (an) {
         const imgUrl = String(item.image).trim();
         const altText = (title || item.title || 'Vorschaubild').replace(/"/g, '&quot;');
+        const lage = hoehe && hoehe !== '50%' ? ` style="object-position: 50% ${hoehe};"` : '';
         return `
             <div class="modal-hero-header" data-betrachter title="Bild vergrößern">
-                <img src="${imgUrl}" alt="${altText}" tabindex="0" role="button" loading="lazy" decoding="async">
+                <img src="${imgUrl}" alt="${altText}"${lage} tabindex="0" role="button" loading="lazy" decoding="async">
             </div>
         `;
     }

@@ -137,6 +137,7 @@ Bratosin, Vicentiu;Rhy 2;SGM;25/26;2026;2;5;2;0;3;,0,1,1,0,,0
 Bratosin, Vicentiu;Rhy 1;SMM;26;2026;0.5;1;0;1;0;,,,,,0.5
 Bratosin, Vicentiu;Rhy 2;SMM;26;2026;0;1;0;0;1;,,,0
 Bratosin, Vicentiu;Rhf 2;BMM;26/27;2027;0;1;0;0;1;,,0
+Bratosin, Vicentiu;Rhy 1;SGM;26/27;2027;0;1;0;0;1;,,0
 Brugger, Jan;Rhf 1;BMM;13/14;2014;1.5;2;1;1;0;,,1,0.5
 Brugger, Jan;Rhf 1;BMM;14/15;2015;1;2;1;0;1;,0,,,1
 Brugger, Jan;Rhf 2;BMM;15/16;2016;2.5;6;2;1;3;,,0.5,0,0,1,0,1
@@ -171,7 +172,7 @@ Damdinsuren, Az;Rhy 1;SMM;25;2025;4.5;5;4;1;0;1,,1,1,0.5,,1
 Damdinsuren, Az;Rhf 1;BMM;25/26;2026;3.5;7;2;3;2;,0.5,1,0.5,0,0.5,0,1
 Damdinsuren, Az;Rhy 1;SGM;25/26;2026;4.5;7;4;1;2;1,0.5,1,1,0,0,1
 Damdinsuren, Az;Rhy 1;SMM;26;2026;3.5;4;3;1;0;,,1,1,1,0.5
-Damdinsuren, Az;Rhy 1;SGM;26/27;2027;0.5;1;0;1;0;0.5
+Damdinsuren, Az;Rhy 1;SGM;26/27;2027;1.5;2;1;1;0;0.5,,1
 de Benedictis, Konrad;Rhf 1;BMM;11/12;2012;4;5;4;0;1;1,1,1,,0,1
 de Benedictis, Konrad;Rhf 1;BMM;12/13;2013;1;5;0;2;3;0,0,0,0.5,0.5
 de Benedictis, Konrad;Rhf 1;BMM;13/14;2014;2;4;2;0;2;,1,0,0,1
@@ -301,7 +302,7 @@ Haag, Rolf;Rhf 1;BMM;25/26;2026;3;7;1;4;2;0.5,0.5,,0.5,1,,0.5,0,0
 Haag, Rolf;Rhy 1;SGM;25/26;2026;1.5;6;1;1;4;0,0,1,0,0.5,0
 Haag, Rolf;Rhy 1;SMM;26;2026;2.5;4;2;1;1;1,,0,0.5,1
 Haag, Rolf;Rhf 1;BMM;26/27;2027;1;2;1;0;1;0,1
-Haag, Rolf;Rhy 1;SGM;26/27;2027;1;2;1;0;1;0,1
+Haag, Rolf;Rhy 1;SGM;26/27;2027;1.5;3;1;1;1;0,1,0.5
 Habibi, Ali;Rhy 1;NMM;12/13;2013;1;1;1;0;0;,1
 Harsch, Martin;Rhy 1;SGM;11/12;2012;1;2;0;2;0;0.5,0.5
 Harsch, Martin;Rhy 1;SGM;19/20;2020;4;5;3;2;0;1,1,1,0.5,0.5
@@ -433,6 +434,7 @@ Kaiser, Robert;Rhy 1;SGM;25/26;2026;0;1;0;0;1;,,,0
 Kaiser, Robert;Rhy 1;SMM;26;2026;1.5;5;1;1;3;0,0,0.5,0,1
 Kaiser, Robert;Rhf 1;BMM;26/27;2027;1;1;1;0;0;,1
 Kaiser, Robert;Rhf 2;BMM;26/27;2027;0;2;0;0;2;0,,0
+Kaiser, Robert;Rhy 1;SGM;26/27;2027;0.5;1;0;1;0;,,0.5
 Kämpfe, Werner;Rhy 2;NMM;13/14;2014;0;1;0;0;1;,,,0
 Kämpfe, Werner;Rhf 1;BMM;15/16;2016;4;4;4;0;0;,,,,1,1,1,1
 Kämpfe, Werner;Rhy 1;NMM;15/16;2016;0;1;0;0;1;,,,0
@@ -474,7 +476,7 @@ Konysbekov, Darmen;Rhy 2;SGM;25/26;2026;2;3;2;0;1;0,1,,1
 Konysbekov, Darmen;Rhy 1;SMM;26;2026;3.5;6;3;1;2;1,0,1,0.5,1,0
 Konysbekov, Darmen;Rhy 2;SMM;26;2026;1;1;1;0;0;1
 Konysbekov, Darmen;Rhf 1;BMM;26/27;2027;1;1;1;0;0;1
-Konysbekov, Darmen;Rhy 1;SGM;26/27;2027;2;2;2;0;0;1,1
+Konysbekov, Darmen;Rhy 1;SGM;26/27;2027;2;3;2;0;1;1,1,0
 Kortschak, Hugo;Rhy 1;SGM;05/06;2006;4;7;2;4;1;0.5,0.5,1,0.5,0,0.5,1
 Kortschak, Hugo;Rhy 1;SMM;06;2006;2.5;4;2;1;1;0,1,,1,0.5
 Kortschak, Hugo;Rhy 1;SGM;06/07;2007;2;6;1;2;3;0,1,,0,0,0.5,0.5

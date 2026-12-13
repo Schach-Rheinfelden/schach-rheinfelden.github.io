@@ -785,6 +785,32 @@ body.light-theme .glass-card:hover {
     align-items: stretch !important;
 }
 
+/* News auf der Startseite (6 Stueck): Auf dem Handy stuende sonst eine Kachel
+   unter der anderen - sechs volle Kacheln waeren ein sehr langer Weg bis zu den
+   Terminen. Dort werden sie zu einer Reihe zum Wischen; die naechste Kachel
+   schaut rechts hervor, damit klar ist, dass es weitergeht. */
+@media (max-width: 680px) {
+    #news-container.grid-container {
+        display: flex;
+        gap: 1rem;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scroll-padding-inline: 2rem;
+        margin-inline: -2rem;
+        padding: 0.5rem 2rem 1.25rem;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    #news-container.grid-container::-webkit-scrollbar { display: none; }
+    #news-container > .news-card {
+        flex: 0 0 min(85%, 340px);
+        scroll-snap-align: start;
+        height: auto;
+    }
+    #news-container > .loading { flex: 1 0 100%; }
+}
+
 /* News Cards */
 .news-card {
     display: flex;

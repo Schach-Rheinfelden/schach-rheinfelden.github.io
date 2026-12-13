@@ -803,10 +803,17 @@ body.light-theme .glass-card:hover {
         -webkit-overflow-scrolling: touch;
     }
     #news-container.grid-container::-webkit-scrollbar { display: none; }
+    /* app.js gibt jeder Kachel height/min-height: 100% direkt mit (fuer das
+       Raster). In der Wischreihe hat der Container keine feste Hoehe - mit 100 %
+       blieb jede Kachel so hoch wie ihr eigener Inhalt, und die Reihe wurde
+       unruhig. Erst mit "auto" streckt die Reihe alle auf die hoechste Kachel.
+       !important ist noetig, weil der Wert im style-Attribut steht. */
     #news-container > .news-card {
         flex: 0 0 min(85%, 340px);
         scroll-snap-align: start;
-        height: auto;
+        height: auto !important;
+        min-height: 0 !important;
+        align-self: stretch !important;
     }
     #news-container > .loading { flex: 1 0 100%; }
 }

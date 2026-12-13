@@ -13,7 +13,10 @@ let globalNewsData = [];
 let globalEventsData = [];
 let globalTournamentsData = [];
 let globalMembersData = [];
-let currentNewsLimit = 3;
+// Wie viele News die Startseite zeigt. Desktop: 2 Reihen à 3, Tablet: 3 Reihen à 2,
+// Handy: eine Reihe zum Wischen (siehe #news-container in style.css).
+const NEWS_AUF_STARTSEITE = 6;
+let currentNewsLimit = NEWS_AUF_STARTSEITE;
 let currentCategory = 'Alle';
 let currentEventCategory = 'Alle';
 let currentMemberCountry = 'Alle';
@@ -629,7 +632,7 @@ function initNewsFilter() {
 
 function filterNews(category) {
     currentCategory = category;
-    currentNewsLimit = 3;
+    currentNewsLimit = NEWS_AUF_STARTSEITE;
     initNewsFilter();
     renderNews();
 }

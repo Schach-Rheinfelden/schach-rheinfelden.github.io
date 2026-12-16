@@ -890,7 +890,7 @@ SGM;2026/27;2. Regionalliga - Zone D;1;1;SG Riehen 3;Niklas Oktai;1590;Rhy-Rhein
 SGM;2026/27;2. Regionalliga - Zone D;1;2;Rhy-Rheinfelden 1;Darmen Konysbekov;1628;SG Riehen 3;Rolf Ernst;2169;2 - 0
 SGM;2026/27;2. Regionalliga - Zone D;1;3;SG Riehen 3;Ruedi Staechelin;2042;Rhy-Rheinfelden 1;Rolf Haag;1592;2 - 0
 SGM;2026/27;2. Regionalliga - Zone D;1;4;Rhy-Rheinfelden 1;Ismail Irfan Ödül;1477;SG Riehen 3;Dario Wachholz;1531;2 - 0
-SGM;2026/27;2. Regionalliga - Zone D;1;5;SG Riehen 3;Beat Spielmann;1766;Rhy-Rheinfelden 1;Dario Schmid;;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;1;5;SG Riehen 3;Beat Spielmann;1766;Rhy-Rheinfelden 1;Dario Schmid;1862;1 - 1
 SGM;2026/27;2. Regionalliga - Zone D;1;1;Jura 1;Pierre Lachat;1747;Basel SG 2;Jürg Gerschwiler;1983;0 - 2
 SGM;2026/27;2. Regionalliga - Zone D;1;2;Basel SG 2;Daniel Jost;1884;Jura 1;Raymond Gétaz;1766;0 - 2
 SGM;2026/27;2. Regionalliga - Zone D;1;3;Jura 1;Bruno Lachausse;1667;Basel SG 2;Thomas Häring;1979;1 - 1
@@ -920,4 +920,24 @@ SGM;2026/27;2. Regionalliga - Zone D;2;1;Rhy-Rheinfelden 1;Janis Steinacher;1937
 SGM;2026/27;2. Regionalliga - Zone D;2;2;Jura 1;Bruno Lachausse;1667;Rhy-Rheinfelden 1;Darmen Konysbekov;1628;0 - 2
 SGM;2026/27;2. Regionalliga - Zone D;2;3;Rhy-Rheinfelden 1;Rolf Haag;1592;Jura 1;Jean-Pierre Babey;1839;2 - 0
 SGM;2026/27;2. Regionalliga - Zone D;2;4;Jura 1;Isaac Godat;;Rhy-Rheinfelden 1;Ismail Irfan Ödül;1477;0 - 2
-SGM;2026/27;2. Regionalliga - Zone D;2;5;Rhy-Rheinfelden 1;Dario Schmid;;Jura 1;Polina Ioset;1606;2 - 0
+SGM;2026/27;2. Regionalliga - Zone D;2;5;Rhy-Rheinfelden 1;Dario Schmid;1862;Jura 1;Polina Ioset;1606;2 - 0
+SGM;2026/27;2. Regionalliga - Zone D;3;1;SG Riehen 3;Vishak Chockalingam;1200;Porrentruy Echiquier Bruntrutain 2;Cédric Desboeufs;1781;2 - 0
+SGM;2026/27;2. Regionalliga - Zone D;3;2;Porrentruy Echiquier Bruntrutain 2;Jean-Pierre Tisserand;1766;SG Riehen 3;Niklas Oktai;1590;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;3;SG Riehen 3;Uwe Hecht;1776;Porrentruy Echiquier Bruntrutain 2;Kenzo Hildwein;1776;0 - 2
+SGM;2026/27;2. Regionalliga - Zone D;3;4;Porrentruy Echiquier Bruntrutain 2;Marco Retti;1523;SG Riehen 3;Dario Wachholz;1531;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;5;SG Riehen 3;Ian Bishop;1582;Porrentruy Echiquier Bruntrutain 2;Claude Desboeufs;1459;2 - 0
+SGM;2026/27;2. Regionalliga - Zone D;3;1;Sorab Basel 1;Simon Klotz;1950;Trümmerfeld 2;Peter Polanyi;1953;2 - 0
+SGM;2026/27;2. Regionalliga - Zone D;3;2;Trümmerfeld 2;Martin Birchmeier;1828;Sorab Basel 1;Max Scherer;2236;0 - 2
+SGM;2026/27;2. Regionalliga - Zone D;3;3;Sorab Basel 1;Jens Markus Alber;1836;Trümmerfeld 2;Michel Gogniat;1823;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;4;Trümmerfeld 2;Romain Salamanca;1867;Sorab Basel 1;Slavoljub Andjelkovic;1843;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;5;Sorab Basel 1;Jan Sarlon;1894;Trümmerfeld 2;Jürgen Denzel;1645;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;1;Rhy-Rheinfelden 1;Darmen Konysbekov;1628;Basel SG 2;Pietro Gervasoni;1930;0 - 2
+SGM;2026/27;2. Regionalliga - Zone D;3;2;Basel SG 2;Ruth Bohrer;1912;Rhy-Rheinfelden 1;Az Damdinsuren;1886;0 - 2
+SGM;2026/27;2. Regionalliga - Zone D;3;3;Rhy-Rheinfelden 1;Rolf Haag;1592;Basel SG 2;Thomas Häring;1979;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;4;Basel SG 2;Eric Ellenbroek;1778;Rhy-Rheinfelden 1;Vicentiu Bratosin;1756;2 - 0
+SGM;2026/27;2. Regionalliga - Zone D;3;5;Rhy-Rheinfelden 1;Robert Kaiser;1582;Basel SG 2;Günther Gross;1736;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;1;Court 2;Nicolas Fortier;1681;Jura 1;Quentin Di Meo;1698;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;2;Jura 1;Pierre Lachat;1747;Court 2;Walter Zingg;1827;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;3;Court 2;Fabien Maître;1641;Jura 1;Isaac Godat;;2 - 0
+SGM;2026/27;2. Regionalliga - Zone D;3;4;Jura 1;Jean-Pierre Babey;1839;Court 2;Julien Degiacometti;1494;1 - 1
+SGM;2026/27;2. Regionalliga - Zone D;3;5;Court 2;Philippe Michel;1923;Jura 1;Gilles Droux;1874;1 - 1

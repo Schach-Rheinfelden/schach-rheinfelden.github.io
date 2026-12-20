@@ -951,8 +951,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=12"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=12"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=13"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=13"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
 
@@ -978,6 +978,8 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 **Weiterspielen:** Der Browser merkt sich je Modus die laufende Runde **bis zu 6 Stunden** – auch nach Seitenwechsel, Neuladen oder Schliessen des Tabs; beide Modi behalten ihren Stand nebeneinander. Die Leiter wartet einfach; beim Sprint läuft die Uhr weiter (wie bei Lichess) – ist sie bei der Rückkehr abgelaufen, erscheint die Endkarte zum Eintragen. 6 Stunden, weil die Startmarke für die Bestenliste so lange gilt (Grenze des Google-Zwischenspeichers). „Nochmal“ beginnt bewusst eine neue Runde.
 
 **Rückblick nach der Runde:** Unter dem Spiel erscheint eine Galerie mit allen Rätseln der Runde als Mini-Brett: grün ✓ gelöst, rot ✗ falsch (der eigene Fehlzug ist rot markiert), mit Stärke und Link **„Lichess ↗“**. Oben stehen gelöst, Fehler und höchste Stärke, dazu der Filter **Alle / Nur Fehler**. Ein Klick auf eine Karte (oder auf ein Kästchen in der Seitenleiste) bringt das Rätsel aufs grosse Brett. Mit ‹ › geht man die Lösung durch, in der Rätselstellung ist der eigene Fehlzug rot. Das Infofeld zeigt „Dein Zug … · richtig …“, ‹ Vorheriges / Nächstes ›, **„Auf Lichess öffnen“** und „Zurück zur Endstellung“. Die Endkarte verweist mit „Alle Rätsel im Rückblick ↓“ dorthin. Der Rückblick überlebt auch ein Neuladen (er steckt im gemerkten Stand).
+
+**Pfeile zeichnen (wie auf Lichess):** Die rechte Maustaste öffnet auf dem Brett kein Menü mehr. Rechts ziehen zeichnet einen Pfeil, ein Rechtsklick auf ein Feld einen Kreis. Normal ist er grün, mit Shift rot, mit Alt blau, mit Strg gelb. Derselbe Pfeil nochmals entfernt ihn. Ein Linksklick oder eine neue Stellung räumt alles weg.
 
 **Für beide:** Beim letzten Zug zählt jedes Matt (wie bei Lichess). Ziehen per Antippen (mögliche Felder werden markiert) oder mit Maus/Finger. **Umwandlung:** Der Schalter **„Automatisch zur Dame umwandeln“** in der Seitenleiste (Vorgabe: an, der Browser merkt sich die Wahl) wandelt sofort in eine Dame um. Verlangt die Lösung ausdrücklich Turm, Läufer oder Springer, wird trotzdem gefragt. Ist der Schalter aus, wählt man jedes Mal selbst. Die eigene Bestleistung merkt sich der Browser.
 

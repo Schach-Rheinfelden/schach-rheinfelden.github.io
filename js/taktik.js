@@ -371,9 +371,16 @@
         function blickIndex() { return z.ansicht === null || z.ansicht === undefined ? z.ansichten.length - 1 : z.ansicht; }
         function zeichneBrett() {
             // Beim Zurueckblaettern: gezeigte Stellung statt der aktuellen, ohne Auswahl.
-            const blick = z.ansicht !== null && z.ansicht !== undefined && z.ansichten[z.ansicht];
+            // Nach Rundenende IMMER aus der Liste zeichnen: Nach einem Fehler haengt die
+            // restliche Loesung an der Liste, z.chess steht aber noch nach dem ersten
+            // richtigen Zug. Beim letzten Zug zeigte das Brett sonst z.chess - die
+            // Notation stimmte, die Figuren nicht.
+            const zurueck = z.ansicht !== null && z.ansicht !== undefined;
+            const blick = (zurueck || (z.phase !== 'spiel' && z.ansichten.length)) ? z.ansichten[blickIndex()] : null;
             const ch = blick ? new Chess(blick.fen) : z.chess, gedreht = z.seite === 'b', zielSet = new Set(blick ? [] : z.ziele);
-            const markiert = blick ? (blick.zug ? { [blick.zug.slice(0, 2)]: 'letzter', [blick.zug.slice(2, 4)]: 'letzter' } : {}) : z.markiert;
+            // Steht die Liste genau auf dem Brettstand, bleiben die Farben des Zugs (gruen/rot) erhalten.
+            const wieBrett = blick && !zurueck && z.chess && blick.fen === z.chess.fen();
+            const markiert = blick && !wieBrett ? (blick.zug ? { [blick.zug.slice(0, 2)]: 'letzter', [blick.zug.slice(2, 4)]: 'letzter' } : {}) : z.markiert;
             const schach = ch && ch.inCheck() ? ch.turn() : null;
             let html = '';
             for (let vi = 0; vi < 8; vi++) for (let vj = 0; vj < 8; vj++) {
@@ -392,8 +399,8 @@
                     + '</div>';
             }
             brett.innerHTML = html;
-            brett.classList.toggle('tk-aktiv', z.phase === 'spiel' && !z.sperre && !blick);
-            brett.classList.toggle('tk-blick', !!blick);
+            brett.classList.toggle('tk-aktiv', z.phase === 'spiel' && !z.sperre && !zurueck);
+            brett.classList.toggle('tk-blick', zurueck);
             zeichneNav();
             merke();
         }

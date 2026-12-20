@@ -399,6 +399,7 @@
             + Object.keys(MODI).map(k => '<button type="button" role="tab" class="tk-modus" data-tk-modus="' + k + '">' + MODI[k].titel + '</button>').join('') + '</div>'
             + '<div class="tk-spiel">'
             + '<div class="tk-brett-spalte"><div class="tk-brett-rahmen"><div class="tk-brett" data-tk="brett" aria-label="Schachbrett"></div>'
+            + '<svg class="tk-pfeile" data-tk="pfeile" viewBox="0 0 8 8" aria-hidden="true"></svg>'
             + '<div class="tk-ueber" data-tk="ueber"></div></div><div class="tk-nav" data-tk="nav"></div></div>'
             + '<aside class="tk-seite glass-card" data-tk="seite"></aside></div>'
             + '<section class="tk-rueckblick" data-tk="rueckblick" aria-label="Rückblick deiner Runde" hidden></section>'
@@ -444,8 +445,42 @@
             brett.innerHTML = html;
             brett.classList.toggle('tk-aktiv', z.phase === 'spiel' && !z.sperre && !zurueck);
             brett.classList.toggle('tk-blick', zurueck);
+            zeichnePfeile(ch ? ch.fen() : '');
             zeichneNav();
             merke();
+        }
+        /* ── Pfeile und Kreise mit der rechten Maustaste (wie auf Lichess) ──
+           Rechts ziehen = Pfeil, rechts klicken = Kreis; gleicher Pfeil nochmal = weg.
+           Farbe: gruen, mit Shift rot, mit Alt blau, mit Strg gelb.
+           Ein Linksklick oder eine neue Stellung raeumt alles weg. */
+        const PFEILFARBEN = { g: '#15781b', r: '#882020', b: '#003088', y: '#e68f00' };
+        let pfeile = [], pfeilFen = '', rechts = null;
+        function pfeilFarbe(ev) { return ev.shiftKey ? 'r' : ev.altKey ? 'b' : (ev.ctrlKey || ev.metaKey) ? 'y' : 'g'; }
+        function feldMitte(sq) {
+            let c = 'abcdefgh'.indexOf(sq[0]), r = 8 - Number(sq[1]);
+            if (z.seite === 'b') { c = 7 - c; r = 7 - r; }
+            return [c + 0.5, r + 0.5];
+        }
+        function pfeilSvg(p, vorschau) {
+            const f = PFEILFARBEN[p.farbe] || PFEILFARBEN.g, op = vorschau ? 0.55 : 0.82;
+            const [x1, y1] = feldMitte(p.von);
+            if (!p.nach || p.nach === p.von) return '<circle cx="' + x1 + '" cy="' + y1 + '" r="0.455" fill="none" stroke="' + f + '" stroke-width="0.075" opacity="' + op + '"/>';
+            const [x2, y2] = feldMitte(p.nach), dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l;
+            const kopf = 0.42, breit = 0.3, sx = x1 + ux * 0.18, sy = y1 + uy * 0.18, ex = x2 - ux * kopf, ey = y2 - uy * kopf;
+            const nx = -uy, ny = ux;
+            return '<g opacity="' + op + '"><line x1="' + sx + '" y1="' + sy + '" x2="' + ex + '" y2="' + ey + '" stroke="' + f + '" stroke-width="0.16" stroke-linecap="round"/>'
+                + '<polygon points="' + (x2 - ux * 0.06) + ',' + (y2 - uy * 0.06) + ' ' + (ex + nx * breit) + ',' + (ey + ny * breit) + ' ' + (ex - nx * breit) + ',' + (ey - ny * breit) + '" fill="' + f + '"/></g>';
+        }
+        function zeichnePfeile(fen) {
+            const svg = $('pfeile');
+            if (!svg) return;
+            if (fen !== undefined && fen !== pfeilFen) { pfeile = []; pfeilFen = fen; }
+            svg.innerHTML = pfeile.map(p => pfeilSvg(p)).join('') + (rechts && rechts.nach && rechts.nach !== rechts.von ? pfeilSvg(rechts, true) : '');
+        }
+        function pfeileLeeren() { if (pfeile.length || rechts) { pfeile = []; rechts = null; zeichnePfeile(); } }
+        function feldUnter(ev) {
+            const el = document.elementFromPoint(ev.clientX, ev.clientY), f = el && el.closest && el.closest('[data-sq]');
+            return f && brett.contains(f) ? f.dataset.sq : null;
         }
         function zeichneNav() {
             const nav = $('nav');
@@ -1110,7 +1145,17 @@
         }
 
         let zug = null;
+        brett.addEventListener('contextmenu', ev => ev.preventDefault());
         brett.addEventListener('pointerdown', ev => {
+            if (ev.button === 2) {
+                const f = ev.target.closest('[data-sq]');
+                if (!f) return;
+                ev.preventDefault();
+                rechts = { von: f.dataset.sq, nach: f.dataset.sq, farbe: pfeilFarbe(ev), id: ev.pointerId };
+                try { brett.setPointerCapture(ev.pointerId); } catch (e) { /* alt */ }
+                return;
+            }
+            if (ev.button === 0) pfeileLeeren();
             // Beim Zurueckblaettern: ein Klick aufs Brett fuehrt zur aktuellen Stellung zurueck.
             if (z.ansicht !== null && z.ansicht !== undefined && z.phase === 'spiel') { z.ansicht = null; zeichneBrett(); return; }
             if (z.phase !== 'spiel' || z.sperre) return;
@@ -1128,6 +1173,11 @@
             try { brett.setPointerCapture(ev.pointerId); } catch (e) { /* alt */ }
         });
         brett.addEventListener('pointermove', ev => {
+            if (rechts && ev.pointerId === rechts.id) {
+                const sq = feldUnter(ev);
+                if (sq && sq !== rechts.nach) { rechts.nach = sq; zeichnePfeile(); }
+                return;
+            }
             if (!zug || ev.pointerId !== zug.id) return;
             const dx = ev.clientX - zug.start[0], dy = ev.clientY - zug.start[1];
             if (!zug.geist && Math.hypot(dx, dy) < 6) return;
@@ -1156,7 +1206,20 @@
             }
             if (z0.schonGewaehlt) { z.wahl = null; z.ziele = []; zeichneBrett(); }
         }
-        brett.addEventListener('pointerup', zugEnde);
+        brett.addEventListener('pointerup', ev => {
+            if (rechts && ev.pointerId === rechts.id) {
+                const p = { von: rechts.von, nach: feldUnter(ev) || rechts.nach, farbe: rechts.farbe };
+                rechts = null;
+                // gleicher Pfeil/Kreis nochmal: weg; gleiche Strecke in anderer Farbe: umfaerben
+                const i = pfeile.findIndex(q => q.von === p.von && q.nach === p.nach);
+                if (i >= 0 && pfeile[i].farbe === p.farbe) pfeile.splice(i, 1);
+                else if (i >= 0) pfeile[i] = p;
+                else pfeile.push(p);
+                zeichnePfeile();
+                return;
+            }
+            zugEnde(ev);
+        });
         brett.addEventListener('pointercancel', () => { if (zug && zug.geist) { zug.geist.remove(); zug.fig.style.opacity = ''; } zug = null; });
 
         wurzel.addEventListener('click', ev => {

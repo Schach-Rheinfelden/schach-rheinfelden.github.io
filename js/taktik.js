@@ -58,6 +58,9 @@
     const API = 'https://lichess.org/api/';
     const CHESS_JS = 'js/chess.min.js?v=1';
     const NAME_SPEICHER = 'taktik-name';
+    /** Umwandlung automatisch zur Dame (einstellbar, gemerkt; voreingestellt: an). */
+    const AUTODAME = 'taktik-autodame';
+    const autoDame = () => lesen(AUTODAME) !== false;
     const STAND = 'taktik-stand-';          // + Modus: laufende Runde
     const STAND_MAX = 6 * 3600 * 1000;       // so lange gilt die Startmarke beim Skript
     const SEITE_SPIEL = 'index.html?page=taktik';
@@ -194,6 +197,39 @@
             document.head.appendChild(s);
         });
         return chessVersprechen;
+    }
+
+    /* ── Rückblick: Mini-Bretter ───────────────────────────────────────── */
+    /** Figuren einmal als <symbol>, die Mini-Bretter verweisen nur darauf (<use>) -
+        30 Bretter mit je ~20 Figuren bleiben so leicht. */
+    const FIG_SPRITE = '<svg class="tk-sprite" aria-hidden="true" focusable="false"><defs>'
+        + Object.keys(FIG).map(k => '<symbol id="tkf-' + (k === k.toUpperCase() ? 'w' : 'b') + k.toLowerCase() + '" viewBox="0 0 45 45">' + FIG[k] + '</symbol>').join('')
+        + '</defs></svg>';
+    /** Kleines Brett aus einer FEN (ohne chess.js), aus Sicht der Seite am Zug. */
+    function miniBrett(fen, marks) {
+        const teile = String(fen || '').split(' '), felder = [];
+        (teile[0] || '').split('/').forEach((reihe, r) => {
+            let c = 0;
+            for (const ch of reihe) {
+                if (/\d/.test(ch)) for (let k = 0; k < Number(ch); k++) felder.push({ sq: 'abcdefgh'[c++] + (8 - r), p: '' });
+                else felder.push({ sq: 'abcdefgh'[c++] + (8 - r), p: ch });
+            }
+        });
+        const liste = teile[1] === 'b' ? felder.slice().reverse() : felder;
+        return '<div class="tk-mini" aria-hidden="true">' + liste.map(f => {
+            const hell = ('abcdefgh'.indexOf(f.sq[0]) + Number(f.sq[1])) % 2 === 0;
+            const m = marks && marks[f.sq];
+            return '<i class="' + (hell ? 'h' : 'd') + (m ? ' ' + m : '') + '">'
+                + (f.p ? '<svg viewBox="0 0 45 45"><use href="#tkf-' + (f.p === f.p.toUpperCase() ? 'w' : 'b') + f.p.toLowerCase() + '"/></svg>' : '') + '</i>';
+        }).join('') + '</div>';
+    }
+    /** Sprint-Combo: zwischen welchen Bonus-Stufen stehen wir? (5, 12, 20, 30, dann alle 10) */
+    function comboStufe(c) {
+        const stufen = [5, 12, 20, 30];
+        let vor = 0, nach = null;
+        for (const t of stufen) { if (t <= c) vor = t; else { nach = t; break; } }
+        if (nach === null) { vor = Math.max(30, Math.floor(c / 10) * 10); nach = vor + 10; }
+        return { vor, nach, bonus: bonusFuer(nach), anteil: (c - vor) / (nach - vor) };
     }
 
     /* ── Lichess ─────────────────────────────────────────────────────── */
@@ -352,8 +388,11 @@
             loesungSan: '', umwandlung: null, sperre: false, neuerRekord: false, token: null, lauf: 0, ansichten: [], ansicht: null,
             // Sprint
             laeuft: false, zeitEnde: 0, rest: 0, combo: 0, besteCombo: 0, fehler: 0, bonus: null,
-            eintrag: null, listen: {}
+            eintrag: null, listen: {},
+            // Rueckblick nach der Runde
+            rb: null, rbFilter: 'alle', rbSicherung: null
         };
+        let comboAlt = { anteil: 0, zahl: 0 };
         const M = () => MODI[z.modus];
 
         wurzel.innerHTML = '<div class="tk-modi" role="tablist" aria-label="Spielart">'
@@ -362,6 +401,7 @@
             + '<div class="tk-brett-spalte"><div class="tk-brett-rahmen"><div class="tk-brett" data-tk="brett" aria-label="Schachbrett"></div>'
             + '<div class="tk-ueber" data-tk="ueber"></div></div><div class="tk-nav" data-tk="nav"></div></div>'
             + '<aside class="tk-seite glass-card" data-tk="seite"></aside></div>'
+            + '<section class="tk-rueckblick" data-tk="rueckblick" aria-label="Rückblick deiner Runde" hidden></section>'
             + '<section class="tk-bestenliste glass-card" data-tk="liste" hidden></section>';
         const $ = k => wurzel.querySelector('[data-tk="' + k + '"]');
         const brett = $('brett');
@@ -379,8 +419,11 @@
             const blick = (zurueck || (z.phase !== 'spiel' && z.ansichten.length)) ? z.ansichten[blickIndex()] : null;
             const ch = blick ? new Chess(blick.fen) : z.chess, gedreht = z.seite === 'b', zielSet = new Set(blick ? [] : z.ziele);
             // Steht die Liste genau auf dem Brettstand, bleiben die Farben des Zugs (gruen/rot) erhalten.
-            const wieBrett = blick && !zurueck && z.chess && blick.fen === z.chess.fen();
-            const markiert = blick && !wieBrett ? (blick.zug ? { [blick.zug.slice(0, 2)]: 'letzter', [blick.zug.slice(2, 4)]: 'letzter' } : {}) : z.markiert;
+            const wieBrett = blick && !zurueck && z.rb === null && z.chess && blick.fen === z.chess.fen();
+            let markiert = blick && !wieBrett ? (blick.zug ? { [blick.zug.slice(0, 2)]: 'letzter', [blick.zug.slice(2, 4)]: 'letzter' } : {}) : z.markiert;
+            // Rueckblick: in der Raetselstellung zusaetzlich den eigenen Fehlzug rot zeigen.
+            const rbV = z.rb !== null ? z.verlauf[z.rb] : null;
+            if (rbV && rbV.f && blickIndex() === (z.raetselIndex || 0)) markiert = Object.assign({}, markiert, { [rbV.f.slice(0, 2)]: 'tk-falsch', [rbV.f.slice(2, 4)]: 'tk-falsch' });
             const schach = ch && ch.inCheck() ? ch.turn() : null;
             let html = '';
             for (let vi = 0; vi < 8; vi++) for (let vj = 0; vj < 8; vj++) {
@@ -508,7 +551,9 @@
                     + (z.bonus ? '<em class="tk-bonus ' + (z.bonus > 0 ? 'plus' : 'minus') + '">' + (z.bonus > 0 ? '+' : '−') + Math.abs(z.bonus) + ' s</em>' : '') + '</div>';
             }
             html += '<div class="tk-zahlen"><div><b>' + z.punkte + '</b><span>gelöst</span></div>'
-                + (sprint ? '<div><b>' + z.combo + '</b><span>Combo</span></div>' : '<div><b>' + Math.max(best, z.phase === 'ende' ? z.punkte : 0) + '</b><span>Bestleistung</span></div>') + '</div>';
+                + (sprint ? '<div><b>' + z.besteCombo + '</b><span>Beste Combo</span></div>' : '<div><b>' + Math.max(best, z.phase === 'ende' ? z.punkte : 0) + '</b><span>Bestleistung</span></div>') + '</div>';
+            if (sprint && (z.phase === 'spiel' || z.phase === 'laden')) html += comboHtml();
+            if (z.rb !== null && z.verlauf[z.rb]) html += rbInfoHtml();
             if (sprint) html += '<p class="tk-klein">Bestleistung: <b>' + Math.max(best, z.phase === 'ende' ? z.punkte : 0) + '</b>' + (z.fehler ? ' · Fehler: ' + z.fehler : '') + '</p>';
             if (z.phase === 'spiel' || z.phase === 'laden') {
                 html += '<div class="tk-zug"><span class="tk-farbe ' + z.seite + '" aria-hidden="true"></span><span>'
@@ -525,12 +570,122 @@
                     + (z.r && !sprint ? '<a class="ot-knopf" href="' + esc(z.r.link) + '" target="_blank" rel="noopener">Rätsel auf Lichess ↗</a>' : '') + '</div>';
             }
             if (z.verlauf.length) {
-                html += '<div class="tk-verlauf" aria-label="Rätsel dieser Runde">' + z.verlauf.map(v => '<a class="tk-chip ' + (v.ok ? 'ok' : 'falsch') + '" href="' + esc('https://lichess.org/training/' + v.id)
+                // Nach der Runde oeffnen die Kaestchen den Rueckblick, waehrend des Spiels Lichess.
+                html += '<div class="tk-verlauf" aria-label="Rätsel dieser Runde">' + z.verlauf.map((v, i) => z.phase === 'ende' && v.fen
+                    ? '<button type="button" class="tk-chip ' + (v.ok ? 'ok' : 'falsch') + (z.rb === i ? ' aktiv' : '') + '" data-tk-rb="' + i + '" title="' + esc('Rätsel ' + (i + 1) + ' im Rückblick ansehen · Stärke ' + v.rating) + '">' + v.rating + '</button>'
+                    : '<a class="tk-chip ' + (v.ok ? 'ok' : 'falsch') + '" href="' + esc('https://lichess.org/training/' + v.id)
                     + '" target="_blank" rel="noopener" title="' + esc('Rätsel ' + v.id + ' · Stärke ' + v.rating) + '">' + v.rating + '</a>').join('') + '</div>';
             }
+            html += '<label class="tk-schalter"><input type="checkbox" data-tk-einstellung="autodame"' + (autoDame() ? ' checked' : '') + '>'
+                + '<span class="tk-schalter-bahn" aria-hidden="true"><span class="tk-schalter-knopf">♛</span></span>'
+                + '<span class="tk-schalter-text">Automatisch zur Dame umwandeln<small>' + (autoDame() ? 'Läufer, Springer oder Turm nur, wenn die Lösung es verlangt' : 'Bei jeder Umwandlung selbst wählen') + '</small></span></label>';
             html += '<p class="tk-fuss">Rätsel und Reihenfolge: <a href="https://lichess.org/' + (sprint ? 'storm' : 'streak') + '" target="_blank" rel="noopener">lichess.org</a> · kein Login nötig</p>';
             $('seite').innerHTML = html;
+            comboAnimieren();
             merke();
+        }
+        /* ── Sprint: Combo-Balken ───────────────────────────────────────── */
+        function comboHtml() {
+            const st = comboStufe(z.combo), noch = st.nach - z.combo;
+            const bruch = z.combo === 0 && comboAlt.zahl > 0, knall = z.bonus > 0;
+            const marken = [5, 12, 20, 30].map(t => '<span class="' + (z.combo >= t ? 'erreicht' : '') + '">' + t + '</span>').join('') + '<span class="' + (z.combo >= 40 ? 'erreicht' : '') + '">40+</span>';
+            return '<div class="tk-combo' + (bruch ? ' bruch' : '') + (knall ? ' knall' : '') + (z.combo >= 12 ? ' heiss' : '') + '" data-tk="combo">'
+                + '<div class="tk-combo-kopf"><span class="tk-combo-zahl"><b>' + z.combo + '</b> in Folge</span>'
+                + '<span class="tk-combo-ziel">noch <b>' + noch + '</b> bis <em>+' + st.bonus + ' s</em></span></div>'
+                + '<div class="tk-combo-balken" role="progressbar" aria-label="Combo bis zum nächsten Zeitbonus" aria-valuemin="0" aria-valuemax="' + (st.nach - st.vor) + '" aria-valuenow="' + (z.combo - st.vor) + '"><i></i></div>'
+                + '<div class="tk-combo-stufen">' + marken + '</div></div>';
+        }
+        function comboAnimieren() {
+            const i = wurzel.querySelector('.tk-combo-balken i');
+            if (!i) { comboAlt = { anteil: 0, zahl: z.combo }; return; }
+            const st = comboStufe(z.combo), neu = st.anteil * 100;
+            const geschafft = z.combo > 0 && z.combo === st.vor && z.combo !== comboAlt.zahl;
+            i.style.width = comboAlt.anteil + '%';
+            i.getBoundingClientRect();
+            if (geschafft) {   // Stufe erreicht: Balken voll laufen lassen, dann frisch beginnen
+                i.style.width = '100%';
+                setTimeout(() => { const j = wurzel.querySelector('.tk-combo-balken i'); if (j) j.style.width = neu + '%'; }, 480);
+            } else i.style.width = neu + '%';
+            comboAlt = { anteil: neu, zahl: z.combo };
+        }
+
+        /* ── Rueckblick nach der Runde ──────────────────────────────────── */
+        function rbListe() {
+            const alle = z.verlauf.map((v, i) => ({ v, i })).filter(x => x.v.fen);
+            const fehler = alle.filter(x => !x.v.ok);
+            return { alle, fehler, zeigen: z.rbFilter === 'falsch' && fehler.length ? fehler : alle };
+        }
+        function sanAus(fen, u) {
+            if (!u || !Chess) return u || '';
+            try { const m = new Chess(fen).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); return sanDeutsch(m.san); } catch (e) { return u; }
+        }
+        function rbInfoHtml() {
+            const v = z.verlauf[z.rb], { zeigen } = rbListe();
+            const pos = zeigen.findIndex(x => x.i === z.rb);
+            const vor = pos > 0 ? zeigen[pos - 1].i : null, nach = pos >= 0 && pos < zeigen.length - 1 ? zeigen[pos + 1].i : null;
+            return '<div class="tk-rb-info ' + (v.ok ? 'ok' : 'falsch') + '">'
+                + '<div class="tk-rb-info-kopf"><span class="tk-rb-info-zeichen">' + (v.ok ? '✓' : '✗') + '</span><span>Rätsel <b>' + (z.rb + 1) + '</b> von ' + z.verlauf.length + '</span><em>Stärke ' + v.rating + '</em></div>'
+                + (v.ok ? '<p>Gelöst – schau dir die Lösung nochmal in Ruhe an.</p>'
+                    : '<p>' + (v.f ? 'Dein Zug: <b class="tk-rot">' + esc(sanAus(v.fen, v.f)) + '</b> · ' : '') + 'richtig: <b class="tk-gruen">' + esc(sanAus(v.fen, v.l[0])) + '</b></p>')
+                + (v.l.length > 1 ? '<p class="tk-klein">Mit › gehst du die ganze Lösung durch.</p>' : '')
+                + '<div class="tk-rb-info-knoepfe">'
+                + '<button type="button" class="ot-knopf" data-tk-rb="' + (vor === null ? '' : vor) + '"' + (vor === null ? ' disabled' : '') + '>‹ Vorheriges</button>'
+                + '<button type="button" class="ot-knopf" data-tk-rb="' + (nach === null ? '' : nach) + '"' + (nach === null ? ' disabled' : '') + '>Nächstes ›</button></div>'
+                + '<a class="tk-rb-lichess" href="' + esc('https://lichess.org/training/' + v.id) + '" target="_blank" rel="noopener"><span>♞</span> Auf Lichess öffnen ↗</a>'
+                + '<button type="button" class="tk-ueber-zu" data-tk-aktion="rb-zurueck">Zurück zur Endstellung</button></div>';
+        }
+        function zeichneRueckblick() {
+            const el = $('rueckblick');
+            if (z.phase !== 'ende') { el.hidden = true; el.innerHTML = ''; return; }
+            const { alle, fehler, zeigen } = rbListe();
+            if (!alle.length) { el.hidden = true; el.innerHTML = ''; return; }
+            if (!fehler.length) z.rbFilter = 'alle';
+            const staerke = Math.max.apply(null, alle.map(x => x.v.rating || 0));
+            el.hidden = false;
+            el.innerHTML = FIG_SPRITE
+                + '<div class="tk-rb-kopf"><div class="tk-rb-titel"><small>Rückblick</small><h3>Deine Runde im Überblick</h3></div>'
+                + '<div class="tk-rb-statistik"><span class="ok"><b>' + (alle.length - fehler.length) + '</b>gelöst</span><span class="falsch"><b>' + fehler.length + '</b>' + (fehler.length === 1 ? 'Fehler' : 'Fehler') + '</span>'
+                + '<span class="stark"><b>' + staerke + '</b>höchste Stärke</span></div></div>'
+                + (fehler.length ? '<div class="tk-rb-filter" role="tablist" aria-label="Rätsel filtern">'
+                    + '<button type="button" role="tab" data-tk-rb-filter="alle" class="' + (z.rbFilter === 'alle' ? 'aktiv' : '') + '" aria-selected="' + (z.rbFilter === 'alle') + '">Alle <small>' + alle.length + '</small></button>'
+                    + '<button type="button" role="tab" data-tk-rb-filter="falsch" class="' + (z.rbFilter === 'falsch' ? 'aktiv' : '') + '" aria-selected="' + (z.rbFilter === 'falsch') + '">Nur Fehler <small>' + fehler.length + '</small></button></div>' : '')
+                + '<p class="tk-rb-tipp">Tippe auf ein Rätsel: Es erscheint oben auf dem Brett, mit ‹ › gehst du die Lösung durch.</p>'
+                + '<div class="tk-rb-gitter">' + zeigen.map((x, k) => rbKarte(x.v, x.i, k)).join('') + '</div>';
+        }
+        function rbKarte(v, i, k) {
+            const marks = {};
+            if (v.lz) { marks[v.lz.slice(0, 2)] = 'l'; marks[v.lz.slice(2, 4)] = 'l'; }
+            if (v.f) { marks[v.f.slice(0, 2)] = 'f'; marks[v.f.slice(2, 4)] = 'f'; }
+            return '<div class="tk-rb-karte ' + (v.ok ? 'ok' : 'falsch') + (z.rb === i ? ' aktiv' : '') + '" style="--i:' + Math.min(k, 24) + '">'
+                + '<button type="button" class="tk-rb-oeffnen" data-tk-rb="' + i + '" aria-label="' + esc('Rätsel ' + (i + 1) + ' ansehen, Stärke ' + v.rating + ', ' + (v.ok ? 'gelöst' : 'falsch')) + '">'
+                + miniBrett(v.fen, marks)
+                + '<span class="tk-rb-nr">' + (i + 1) + '</span><span class="tk-rb-zeichen" aria-hidden="true">' + (v.ok ? '✓' : '✗') + '</span></button>'
+                + '<div class="tk-rb-fuss"><span class="tk-rb-staerke"><small>Stärke</small>' + v.rating + '</span>'
+                + '<a href="' + esc('https://lichess.org/training/' + v.id) + '" target="_blank" rel="noopener" title="Auf Lichess öffnen">Lichess ↗</a></div></div>';
+        }
+        function rueckblickZeigen(i) {
+            const v = z.verlauf[i];
+            if (!v || !v.fen || !Chess) return;
+            if (!z.rbSicherung) z.rbSicherung = { ansichten: z.ansichten, ansicht: z.ansicht, raetselIndex: z.raetselIndex, seite: z.seite };
+            const c = new Chess(v.fen), liste = [{ fen: v.fen, zug: v.lz, text: '' }];
+            for (const u of v.l) {
+                try { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); liste.push({ fen: c.fen(), zug: u, text: zugText(m) }); } catch (e) { break; }
+            }
+            z.ansichten = liste; z.raetselIndex = 0; z.ansicht = liste.length > 1 ? 0 : null;
+            z.seite = v.fen.split(' ')[1] === 'b' ? 'b' : 'w';
+            z.rb = i;
+            $('ueber').className = 'tk-ueber';
+            zeichneBrett(); zeichneSeite(); zeichneRueckblick();
+            const b = brett.getBoundingClientRect();
+            if (b.top < 60 || b.bottom > window.innerHeight) {
+                const ruhig = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                try { brett.scrollIntoView({ behavior: ruhig ? 'auto' : 'smooth', block: 'center' }); } catch (e) { /* alt */ }
+            }
+        }
+        function rueckblickZurueck() {
+            if (!z.rbSicherung) return;
+            Object.assign(z, z.rbSicherung, { rb: null, rbSicherung: null });
+            zeichneBrett(); zeichneSeite(); zeichneRueckblick();
         }
         function zeichneUhr() {
             const u = $('uhr');
@@ -570,7 +725,8 @@
                     + (!sprint && z.loesungSan ? '<p>Richtig wäre <b>' + esc(z.loesungSan) + '</b> gewesen.</p>' : '')
                     + eintragFormular()
                     + '<button type="button" class="btn btn-primary" data-tk-aktion="start">Nochmal</button>'
-                    + (!sprint ? '<button type="button" class="tk-ueber-zu" data-tk-aktion="stellung">Stellung ansehen</button>' : '') + '</div>';
+                    + '<div class="tk-ende-links"><button type="button" class="tk-ueber-zu" data-tk-aktion="stellung">' + (sprint ? 'Letztes Rätsel ansehen' : 'Stellung ansehen') + '</button>'
+                    + (z.verlauf.some(v => v.fen) ? '<button type="button" class="tk-ueber-zu tk-zum-rueckblick" data-tk-aktion="rueckblick">Alle Rätsel im Rückblick ↓</button>' : '') + '</div></div>';
             } else { u.className = 'tk-ueber'; u.innerHTML = ''; }
         }
         function zeichneModi() {
@@ -580,7 +736,7 @@
                 b.setAttribute('aria-selected', String(an));
             });
         }
-        function zeichne() { zeichneModi(); zeichneBrett(); zeichneSeite(); zeichneUeber(); }
+        function zeichne() { zeichneModi(); zeichneBrett(); zeichneSeite(); zeichneUeber(); zeichneRueckblick(); }
         function melde(text, art) { z.meldung = text; z.meldungArt = art || ''; zeichneSeite(); }
 
         /* ── Bestenliste unter dem Spiel ─────────────────────────────── */
@@ -619,7 +775,8 @@
         }
         const LEER = () => ({ phase: 'start', punkte: 0, joker: 1, r: null, chess: null, schritt: 0, seite: 'w', wahl: null, ziele: [], markiert: {}, verlauf: [], geloest: [],
             hoechste: 0, meldung: '', meldungArt: '', loesungSan: '', umwandlung: null, sperre: false, neuerRekord: false, token: null, startZeit: 0,
-            laeuft: false, zeitEnde: 0, rest: 0, pausiert: false, combo: 0, besteCombo: 0, fehler: 0, bonus: null, eintrag: null, ansichten: [], ansicht: null });
+            laeuft: false, zeitEnde: 0, rest: 0, pausiert: false, combo: 0, besteCombo: 0, fehler: 0, bonus: null, eintrag: null, ansichten: [], ansicht: null,
+            rb: null, rbFilter: 'alle', rbSicherung: null });
         /** Gemerkte Runde wieder auf das Brett bringen. */
         async function wiederherstellen(st) {
             const lauf = ++z.lauf;
@@ -643,6 +800,7 @@
                     markiereZug(zuletzt, st.phase === 'ende' && z.loesungSan ? 'tk-richtig' : 'letzter');
                     ansichtenAufbauen(bis);
                     if (st.phase === 'ende' && z.loesungSan) { loesungAnhaengen(bis); z.ansicht = bis < z.r.loesung.length ? z.ansichten.length - 1 - (z.r.loesung.length - bis) : null; }
+                    else if (st.phase === 'ende' && z.modus === 'sprint') sprintLoesungAnhaengen();
                 }
                 if (st.phase === 'ende') {
                     z.phase = 'ende'; z.sperre = true; z.laeuft = false;
@@ -765,10 +923,15 @@
             if (z.schritt >= z.r.loesung.length) geloest();
         }
 
+        /** Eintrag fuer Verlauf und Rueckblick: genug, um das Raetsel spaeter nochmal zu zeigen. */
+        function verlaufEintrag(ok, gespielt) {
+            const r = z.r;
+            return { id: r.id, rating: r.rating, ok, fen: r.fen, lz: r.letzterZug || '', l: r.loesung || [], f: ok ? '' : (gespielt || '') };
+        }
         async function geloest() {
             z.punkte++;
             z.geloest.push(z.r.id);
-            z.verlauf.push({ id: z.r.id, rating: z.r.rating, ok: true });
+            z.verlauf.push(verlaufEintrag(true));
             z.sperre = true;
             const lauf = z.lauf;
             if (z.modus === 'sprint') {
@@ -797,7 +960,7 @@
             z.zeitEnde -= M().strafe;
             markiereZug(gespielt, 'tk-falsch');
             zeichneBrett();
-            z.verlauf.push({ id: z.r.id, rating: z.r.rating, ok: false });
+            z.verlauf.push(verlaufEintrag(false, gespielt));
             zeigeBonus(-M().strafe / 1000);
             const lauf = z.lauf;
             await warte(380);
@@ -810,7 +973,7 @@
             z.sperre = true;
             markiereZug(gespielt, 'tk-falsch');
             zeichneBrett();
-            z.verlauf.push({ id: z.r.id, rating: z.r.rating, ok: false });
+            z.verlauf.push(verlaufEintrag(false, gespielt));
             melde('✗ Leider falsch.', 'schlecht');
             const lauf = z.lauf;
             await warte(700);
@@ -839,11 +1002,24 @@
             const best = lesen(M().best) || { punkte: 0 };
             z.neuerRekord = z.punkte > (best.punkte || 0);
             if (z.neuerRekord) schreiben(M().best, { punkte: z.punkte, datum: new Date().toISOString().slice(0, 10), staerke: z.hoechste });
-            if (z.modus === 'sprint') z.meldung = '';
+            if (z.modus === 'sprint') { z.meldung = ''; sprintLoesungAnhaengen(); }
             z.eintrag = null;
             zeichne();
             // Bestenliste nur, wenn eingerichtet und ueberhaupt etwas geloest wurde.
             if (z.punkte > 0) bestenlisteAdresse().then(url => { if (url && z.phase === 'ende' && !z.eintrag) { z.eintrag = { laeuft: false }; zeichneUeber(); fokusName(); } });
+        }
+        /** Sprint: Die Zeit endet mitten im Raetsel. Fuer "Letztes Rätsel ansehen" die
+            restliche Loesung anhaengen - das Brett bleibt auf der Stellung beim Abpfiff,
+            mit › geht man die Loesung durch. */
+        function sprintLoesungAnhaengen() {
+            if (!z.r || !z.chess || z.schritt >= z.r.loesung.length || !z.ansichten.length) return;
+            // Endet die Zeit gerade nach einem Fehlzug, steht dieser noch auf z.chess -
+            // massgebend ist die letzte richtige Stellung der Liste.
+            const letzte = z.ansichten[z.ansichten.length - 1];
+            if (z.chess.fen() !== letzte.fen) { z.chess = new Chess(letzte.fen); z.markiert = {}; }
+            const hier = z.ansichten.length - 1;
+            loesungAnhaengen(z.schritt);
+            z.ansicht = z.ansichten.length - 1 > hier ? hier : null;
         }
         function fokusName() { const i = wurzel.querySelector('[data-tk="eintrag"] input'); if (i && !('ontouchstart' in window)) { try { i.focus({ preventScroll: true }); } catch (e) { /* alt */ } } }
 
@@ -912,7 +1088,15 @@
         function zielZug(von, nach) {
             const zuege = z.chess.moves({ square: von, verbose: true }).filter(m => m.to === nach);
             if (!zuege.length) return false;
-            if (zuege.some(m => m.promotion)) { frageUmwandlung(von, nach); return true; }
+            if (zuege.some(m => m.promotion)) {
+                // Auto-Dame (Schalter in der Seitenleiste): gleich zur Dame - spart im Sprint
+                // Sekunden. Nur wenn die Loesung hier ausdruecklich eine andere Figur verlangt,
+                // wird trotzdem gefragt.
+                const soll = z.r && z.r.loesung[z.schritt];
+                const andere = soll && soll.slice(0, 4) === von + nach && soll[4] && soll[4] !== 'q';
+                if (autoDame() && !andere) { spielerZug(von + nach + 'q'); return true; }
+                frageUmwandlung(von, nach); return true;
+            }
             spielerZug(von + nach);
             return true;
         }
@@ -984,18 +1168,32 @@
                 if (was === 'start') start();
                 else if (was === 'weiter') { z.phase = 'laden'; zeichneUeber(); weiter(); }
                 else if (was === 'joker') joker();
-                else if (was === 'stellung') { $('ueber').className = 'tk-ueber'; }
+                else if (was === 'stellung') { if (z.rb !== null) rueckblickZurueck(); $('ueber').className = 'tk-ueber'; }
+                else if (was === 'rueckblick') {
+                    $('ueber').className = 'tk-ueber';
+                    const el = $('rueckblick'), ruhig = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    if (el && !el.hidden) try { el.scrollIntoView({ behavior: ruhig ? 'auto' : 'smooth', block: 'start' }); } catch (e) { /* alt */ }
+                }
+                else if (was === 'rb-zurueck') rueckblickZurueck();
                 else if (was === 'ton') { Ton.setzen(!Ton.an()); zeichneSeite(); if (Ton.an()) Ton.zug(); }
                 return;
             }
             const nv = ev.target.closest('[data-tk-nav]');
             if (nv) { blaettern(nv.dataset.tkNav); return; }
+            const rb = ev.target.closest('[data-tk-rb]');
+            if (rb && rb.dataset.tkRb !== '' && !rb.disabled) { rueckblickZeigen(Number(rb.dataset.tkRb)); return; }
+            const rf = ev.target.closest('[data-tk-rb-filter]');
+            if (rf) { z.rbFilter = rf.dataset.tkRbFilter; zeichneRueckblick(); zeichneSeite(); return; }
             const u = ev.target.closest('[data-tk-umwandlung]');
             if (u && z.umwandlung) {
                 const { von, nach } = z.umwandlung; z.umwandlung = null;
                 zeichneUeber();
                 spielerZug(von + nach + u.dataset.tkUmwandlung);
             }
+        });
+        wurzel.addEventListener('change', ev => {
+            const e = ev.target.closest('[data-tk-einstellung="autodame"]');
+            if (e) { schreiben(AUTODAME, !!e.checked); zeichneSeite(); }
         });
         wurzel.addEventListener('submit', ev => {
             const f = ev.target.closest('[data-tk="eintrag"]');
@@ -1015,7 +1213,7 @@
         zeichne();
         if (gemerkt) wiederherstellen(gemerkt);
         listeLaden();
-        return { z, start, spielerZug, joker, ende, modusWechsel, eintragen, blaettern };
+        return { z, start, spielerZug, joker, ende, modusWechsel, eintragen, blaettern, rueckblickZeigen, rueckblickZurueck, zielZug };
     }
 
     /* ── Eigene Seite: Bestenliste ──────────────────────────────────── */
@@ -1073,7 +1271,7 @@
             w._liste = Bestenseite(w);
         });
     }
-    window.Taktik = { los, sanDeutsch, bonusFuer, Ton };
+    window.Taktik = { los, sanDeutsch, bonusFuer, Ton, comboStufe, miniBrett };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los);
     else los();
 })();

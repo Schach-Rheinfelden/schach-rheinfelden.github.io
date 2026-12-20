@@ -527,25 +527,29 @@
         /** Stellungen: die ganze Partie bis zum Raetsel (aus der PGN von Lichess),
             dann die Raetselstellung und "bis" Loesungszuege. */
         function ansichtenAufbauen(bis) {
-            const r = z.r;
-            let liste = [];
-            z.letzterZugTon = null;
+            const a = ansichtenAus(z.r, bis);
+            z.letzterZugTon = a.ton; z.raetselIndex = a.raetselIndex;
+            z.ansichten = a.liste; z.ansicht = null;
+        }
+        /** Partie bis zum Raetsel (falls bekannt), Raetselstellung, dann "bis" Loesungszuege. */
+        function ansichtenAus(r, bis) {
+            let liste = [], ton = null;
             if (r.partie && r.ply !== null && r.letzterZug) {
                 try {
                     const c = new Chess(), zuege = r.partie.split(/\s+/).filter(Boolean), partie = [{ fen: c.fen(), zug: '', text: 'Anfangsstellung' }];
                     for (let k = 0; k < r.ply; k++) { const m = c.move(zuege[k]); partie.push({ fen: c.fen(), zug: uciVon(m), text: zugText(m) }); }
                     const m = c.move({ from: r.letzterZug.slice(0, 2), to: r.letzterZug.slice(2, 4), promotion: r.letzterZug[4] || undefined });
-                    if (c.fen().split(' ')[0] === r.fen.split(' ')[0]) { liste = partie.concat([{ fen: r.fen, zug: r.letzterZug, text: zugText(m) }]); z.letzterZugTon = { m, c }; }
+                    if (c.fen().split(' ')[0] === r.fen.split(' ')[0]) { liste = partie.concat([{ fen: r.fen, zug: r.letzterZug, text: zugText(m) }]); ton = { m, c }; }
                 } catch (e) { liste = []; /* ohne Partie: nur ab der Raetselstellung */ }
             }
             if (!liste.length) liste.push({ fen: r.fen, zug: r.letzterZug || '', text: '' });
-            z.raetselIndex = liste.length - 1;
+            const raetselIndex = liste.length - 1;
             const c = new Chess(r.fen);
             for (let i = 0; i < bis && i < r.loesung.length; i++) {
                 const u = r.loesung[i];
                 try { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); liste.push({ fen: c.fen(), zug: u, text: zugText(m) }); } catch (e) { break; }
             }
-            z.ansichten = liste; z.ansicht = null;
+            return { liste, raetselIndex, ton };
         }
         function ansichtDazu(uci, m) { z.ansichten.push({ fen: z.chess.fen(), zug: uci, text: zugText(m) }); z.ansicht = null; }
         /** Restliche Loesung anhaengen (nach einem Fehler zum Durchgehen). */
@@ -715,12 +719,10 @@
             // Waehrend der Runde nur, wenn gerade nichts passiert (kein Gegnerzug unterwegs, kein Laden).
             if (z.phase !== 'ende' && (z.phase !== 'spiel' || z.sperre)) return;
             if (!z.rbSicherung) z.rbSicherung = { ansichten: z.ansichten, ansicht: z.ansicht, raetselIndex: z.raetselIndex, seite: z.seite };
-            const c = new Chess(v.fen), liste = [{ fen: v.fen, zug: v.lz, text: '' }];
-            for (const u of v.l) {
-                try { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); liste.push({ fen: c.fen(), zug: u, text: zugText(m) }); } catch (e) { break; }
-            }
-            z.ansichten = liste; z.raetselIndex = 0;
-            const fehlerAn = v.fs ? Math.min(v.s || 0, liste.length - 1) : 0;
+            const a = ansichtenAus({ fen: v.fen, letzterZug: v.lz, loesung: v.l, partie: v.p || '', ply: v.p ? v.ply : null }, v.l.length);
+            const liste = a.liste;
+            z.ansichten = liste; z.raetselIndex = a.raetselIndex;
+            const fehlerAn = Math.min(a.raetselIndex + (v.fs ? v.s || 0 : 0), liste.length - 1);
             z.ansicht = fehlerAn === liste.length - 1 ? null : fehlerAn;
             z.seite = v.fen.split(' ')[1] === 'b' ? 'b' : 'w';
             z.rb = i;
@@ -976,6 +978,8 @@
         /** Eintrag fuer Verlauf und Rueckblick: genug, um das Raetsel spaeter nochmal zu zeigen. */
         function verlaufEintrag(ok, gespielt) {
             const r = z.r, e = { id: r.id, rating: r.rating, ok, fen: r.fen, lz: r.letzterZug || '', l: r.loesung || [], f: ok ? '' : (gespielt || '') };
+            // Partie bis zum Raetsel - damit man auch im Rueckblick sieht, wie es dazu kam.
+            if (r.partie && r.ply !== null) { e.p = r.partie.split(/\s+/).slice(0, r.ply).join(' '); e.ply = r.ply; }
             // Fehler mitten im Raetsel: Stellung und Schritt genau VOR dem Fehlzug merken
             // (die letzte Ansicht ist immer die letzte richtige Stellung).
             if (!ok && z.schritt > 0 && z.ansichten.length) { e.s = z.schritt; e.fs = z.ansichten[z.ansichten.length - 1].fen; }

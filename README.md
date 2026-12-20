@@ -951,8 +951,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=10"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=10"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=12"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=12"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
 
@@ -968,7 +968,8 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 * Die Rätsel werden doppelt so schnell schwerer (jedes zweite der Lichess-Folge).
 * **Fehler:** 10 Sekunden Abzug, Combo weg, weiter mit dem nächsten Rätsel.
 * **Combo-Bonus:** bei 5 / 12 / 20 / 30 richtigen in Folge +3 / +5 / +7 / +10 Sekunden, danach alle 10 weiteren nochmals +10.
-* Am Ende: gelöste Rätsel, Fehler, beste Combo, höchste erreichte Stärke.
+* **Combo-Balken:** zeigt unter der Uhr, wie viele richtige in Folge noch bis zum nächsten Zeitbonus fehlen (z. B. „noch 5 bis +5 s“). Erreichte Stufen leuchten auf, bei einem Fehler wackelt der Balken rot. Die Kachel daneben zeigt die beste Combo der Runde.
+* Am Ende: gelöste Rätsel, Fehler, beste Combo, höchste erreichte Stärke. **„Letztes Rätsel ansehen“** zeigt das Rätsel, in dem die Zeit ablief, mit Lösung.
 
 **Züge ansehen:** Unter dem Brett blättert man mit ⏮ ‹ › ⏭ (oder den Pfeiltasten ← →) durch die Züge des Rätsels und zurück **durch die ganze Partie**, aus der das Rätsel stammt (Lichess liefert sie mit). ⏮ springt erst zur Rätselstellung, beim zweiten Mal zum Partieanfang. Unter dem Brett steht immer der Zug zur gezeigten Stellung, z. B. „Aktuelle Stellung · 3… Sf6“. Beim Blättern ist das Brett gesperrt; ein Klick darauf führt zurück zur aktuellen Stellung. Nach einem Fehler in der Leiter lässt sich so die ganze Lösung durchgehen.
 
@@ -976,7 +977,9 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 
 **Weiterspielen:** Der Browser merkt sich je Modus die laufende Runde **bis zu 6 Stunden** – auch nach Seitenwechsel, Neuladen oder Schliessen des Tabs; beide Modi behalten ihren Stand nebeneinander. Die Leiter wartet einfach; beim Sprint läuft die Uhr weiter (wie bei Lichess) – ist sie bei der Rückkehr abgelaufen, erscheint die Endkarte zum Eintragen. 6 Stunden, weil die Startmarke für die Bestenliste so lange gilt (Grenze des Google-Zwischenspeichers). „Nochmal“ beginnt bewusst eine neue Runde.
 
-**Für beide:** Beim letzten Zug zählt jedes Matt (wie bei Lichess). Ziehen per Antippen (mögliche Felder werden markiert) oder mit Maus/Finger; Umwandlung mit Auswahl. Die eigene Bestleistung merkt sich der Browser.
+**Rückblick nach der Runde:** Unter dem Spiel erscheint eine Galerie mit allen Rätseln der Runde als Mini-Brett: grün ✓ gelöst, rot ✗ falsch (der eigene Fehlzug ist rot markiert), mit Stärke und Link **„Lichess ↗“**. Oben stehen gelöst, Fehler und höchste Stärke, dazu der Filter **Alle / Nur Fehler**. Ein Klick auf eine Karte (oder auf ein Kästchen in der Seitenleiste) bringt das Rätsel aufs grosse Brett. Mit ‹ › geht man die Lösung durch, in der Rätselstellung ist der eigene Fehlzug rot. Das Infofeld zeigt „Dein Zug … · richtig …“, ‹ Vorheriges / Nächstes ›, **„Auf Lichess öffnen“** und „Zurück zur Endstellung“. Die Endkarte verweist mit „Alle Rätsel im Rückblick ↓“ dorthin. Der Rückblick überlebt auch ein Neuladen (er steckt im gemerkten Stand).
+
+**Für beide:** Beim letzten Zug zählt jedes Matt (wie bei Lichess). Ziehen per Antippen (mögliche Felder werden markiert) oder mit Maus/Finger. **Umwandlung:** Der Schalter **„Automatisch zur Dame umwandeln“** in der Seitenleiste (Vorgabe: an, der Browser merkt sich die Wahl) wandelt sofort in eine Dame um. Verlangt die Lösung ausdrücklich Turm, Läufer oder Springer, wird trotzdem gefragt. Ist der Schalter aus, wählt man jedes Mal selbst. Die eigene Bestleistung merkt sich der Browser.
 
 **Woher die Rätsel kommen:** Auf GitHub liegt keine Rätsel-Datei. Der Browser holt von Lichess eine Folge von rund 150 Kennungen (`/api/streak`) und jedes Rätsel einzeln (`/api/puzzle/<id>`, etwa 1 KB), einige im Voraus. Bremst Lichess, erscheint „Nochmal versuchen“ – im Sprint hält dabei die Uhr an.
 

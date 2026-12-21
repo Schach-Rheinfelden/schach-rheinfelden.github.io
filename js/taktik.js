@@ -249,15 +249,39 @@
             partie: (d.game && d.game.pgn) || '', ply: Number.isInteger(p.initialPly) ? p.initialPly : null };
     }
 
+    /* ── Schon gesehene Raetsel (beide Modi gemeinsam) ─────────────────
+       Lichess gibt die Streak-Folge fuer eine Weile allen gleich heraus. Ohne
+       Gedaechtnis bekam man darum in Leiter und Sprint - und in der naechsten
+       Runde - dieselben Raetsel. Gemerkt werden nur Kennungen mit Datum (max.
+       4000, 90 Tage), nur in diesem Browser. */
+    const GESEHEN = 'taktik-gesehen', GESEHEN_MAX = 4000, GESEHEN_TAGE = 90;
+    function gesehenLesen() {
+        const g = lesen(GESEHEN);
+        return g && typeof g === 'object' && !Array.isArray(g) ? g : {};
+    }
+    function gesehenMerken(id) {
+        if (!id) return;
+        const g = gesehenLesen(), jetzt = Date.now(), grenze = jetzt - GESEHEN_TAGE * 864e5;
+        g[id] = jetzt;
+        let eintraege = Object.entries(g).filter(([, t]) => t >= grenze);
+        if (eintraege.length > GESEHEN_MAX) eintraege = eintraege.sort((a, b) => b[1] - a[1]).slice(0, GESEHEN_MAX);
+        schreiben(GESEHEN, Object.fromEntries(eintraege));
+    }
+
     /** Folge wie Lichess "Puzzle Streak": aufsteigend schwer, einzeln nachgeladen.
-        schritt 2 = jede zweite Kennung (fuer den Sprint: schneller schwerer). */
+        schritt 2 = jede zweite Kennung (fuer den Sprint: schneller schwerer).
+        Schon gesehene Raetsel werden uebersprungen (Reihenfolge und Steigerung bleiben). */
     function Quelle(schritt, vorratN) {
         let ids = [], pos = 0;
         const vorrat = new Map();
         async function folge(erste) {
             const d = await json(API + 'streak');
-            ids = String(d.streak || '').split(/\s+/).filter(Boolean).filter((_, i) => i % schritt === 0);
-            if (!ids.length) throw new LichessFehler('Lichess hat keine Rätsel geliefert.', 0);
+            const alle = String(d.streak || '').split(/\s+/).filter(Boolean);
+            if (!alle.length) throw new LichessFehler('Lichess hat keine Rätsel geliefert.', 0);
+            const gesehen = gesehenLesen(), neu = alle.filter(id => !gesehen[id]);
+            // Fast alles schon gesehen (viel gespielt): dann lieber Wiederholungen als gar nichts.
+            const basis = neu.length >= Math.min(20, alle.length) ? neu : alle;
+            ids = basis.filter((_, i) => i % schritt === 0);
             // Nach einer ganzen Folge weiter oben einsteigen - nie wieder leichter.
             pos = erste ? 0 : Math.max(0, ids.length - Math.ceil(30 / schritt));
         }
@@ -279,6 +303,7 @@
                 const id = ids[pos];
                 const r = await holen(id);
                 pos++;
+                gesehenMerken(id);
                 vorrat.delete(id);
                 vorladen();
                 return r;

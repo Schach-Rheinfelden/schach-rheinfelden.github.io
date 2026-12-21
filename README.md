@@ -951,8 +951,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=16"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=16"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=17"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=17"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
 
@@ -983,7 +983,7 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 
 **Für beide:** Beim letzten Zug zählt jedes Matt (wie bei Lichess). Ziehen per Antippen (mögliche Felder werden markiert) oder mit Maus/Finger. **Umwandlung:** Der Schalter **„Automatisch zur Dame umwandeln“** in der Seitenleiste (Vorgabe: an, der Browser merkt sich die Wahl) wandelt sofort in eine Dame um. Verlangt die Lösung ausdrücklich Turm, Läufer oder Springer, wird trotzdem gefragt. Ist der Schalter aus, wählt man jedes Mal selbst. Die eigene Bestleistung merkt sich der Browser.
 
-**Keine Wiederholungen:** Lichess gibt die Streak-Folge eine Weile lang allen gleich heraus. Ohne Gegenmassnahme bekäme man in Leiter und Sprint und in jeder neuen Runde dieselben Rätsel. Darum merkt sich der Browser die Kennungen aller gezeigten Rätsel (beide Modi gemeinsam, höchstens 4000, je 90 Tage, Schlüssel `taktik-gesehen`) und überspringt sie. Reihenfolge und Steigerung bleiben dabei erhalten. Erst wenn von einer Folge fast alles schon gesehen ist, gibt es lieber Wiederholungen als gar keine Rätsel.
+**Keine Wiederholungen:** Lichess gibt die Streak-Folge eine Weile lang allen gleich heraus. Ohne Gegenmassnahme bekäme man in Leiter und Sprint und in jeder neuen Runde dieselben Rätsel. Darum merkt sich der Browser die Kennungen aller gezeigten Rätsel (beide Modi gemeinsam, höchstens 4000, je 90 Tage, Schlüssel `taktik-gesehen`) und überspringt sie. Reihenfolge und Steigerung bleiben dabei erhalten. Erst wenn von einer Folge fast alles schon gesehen ist, gibt es lieber Wiederholungen als gar keine Rätsel. **Nie leichter gilt dabei immer:** Nach einer ganzen Folge geht es nur im allerschwersten Teil der neuen Folge weiter (die letzten 12 Plätze). Sind die schon gesehen, kommen sie nochmals statt leichterer. Zusätzlich wird jedes Rätsel übersprungen, das mehr als 150 Punkte unter der bisher höchsten Stärke der Runde liegt.
 
 **Woher die Rätsel kommen:** Auf GitHub liegt keine Rätsel-Datei. Der Browser holt von Lichess eine Folge von rund 150 Kennungen (`/api/streak`) und jedes Rätsel einzeln (`/api/puzzle/<id>`, etwa 1 KB), einige im Voraus. Bremst Lichess, erscheint „Nochmal versuchen“ – im Sprint hält dabei die Uhr an.
 

@@ -272,18 +272,23 @@
         schritt 2 = jede zweite Kennung (fuer den Sprint: schneller schwerer).
         Schon gesehene Raetsel werden uebersprungen (Reihenfolge und Steigerung bleiben). */
     function Quelle(schritt, vorratN) {
-        let ids = [], pos = 0;
+        let ids = [], pos = 0, hoechste = 0;
+        const SPIELRAUM = 150;   // so viel darf ein Raetsel unter der bisher hoechsten Staerke liegen
         const vorrat = new Map();
         async function folge(erste) {
             const d = await json(API + 'streak');
             const alle = String(d.streak || '').split(/\s+/).filter(Boolean);
             if (!alle.length) throw new LichessFehler('Lichess hat keine Rätsel geliefert.', 0);
-            const gesehen = gesehenLesen(), neu = alle.filter(id => !gesehen[id]);
-            // Fast alles schon gesehen (viel gespielt): dann lieber Wiederholungen als gar nichts.
-            const basis = neu.length >= Math.min(20, alle.length) ? neu : alle;
-            ids = basis.filter((_, i) => i % schritt === 0);
-            // Nach einer ganzen Folge weiter oben einsteigen - nie wieder leichter.
-            pos = erste ? 0 : Math.max(0, ids.length - Math.ceil(30 / schritt));
+            // Die Folge ist nach Schwierigkeit geordnet: die Position IST die Staerke.
+            // Darum zuerst nach Position auswaehlen, dann erst Gesehenes weglassen.
+            const auswahl = alle.filter((_, i) => i % schritt === 0);
+            // Nach einer ganzen Folge: nur der schwerste Teil der neuen Folge - nie wieder leichter.
+            const bereich = erste ? auswahl : auswahl.slice(-Math.ceil(12 / schritt));
+            const gesehen = gesehenLesen(), neu = bereich.filter(id => !gesehen[id]);
+            // Alles in diesem Bereich schon gesehen (z. B. die wenigen ganz schweren):
+            // dann lieber diese nochmal als leichtere. Beim Rundenstart genuegen ein paar neue.
+            ids = erste ? (neu.length >= Math.min(10, bereich.length) ? neu : bereich) : (neu.length ? neu : bereich);
+            pos = 0;
         }
         function holen(id) {
             if (!vorrat.has(id)) {
@@ -295,14 +300,20 @@
         }
         function vorladen() { ids.slice(pos, pos + vorratN).forEach(id => { holen(id).catch(() => {}); }); }
         return {
-            stand() { return { ids: ids.slice(), pos }; },   // naechstes Raetsel = ids[pos]
-            fortsetzen(st) { ids = (st && st.ids) || []; pos = (st && st.pos) || 0; vorrat.clear(); vorladen(); },
-            async start() { vorrat.clear(); await folge(true); },
+            stand() { return { ids: ids.slice(), pos, hoechste }; },   // naechstes Raetsel = ids[pos]
+            fortsetzen(st) { ids = (st && st.ids) || []; pos = (st && st.pos) || 0; hoechste = (st && st.hoechste) || 0; vorrat.clear(); vorladen(); },
+            async start() { vorrat.clear(); hoechste = 0; await folge(true); },
             async naechstes() {
                 if (pos >= ids.length) await folge(false);
-                const id = ids[pos];
-                const r = await holen(id);
+                let id = ids[pos], r = await holen(id);
                 pos++;
+                // Nie leichter: deutlich leichtere ueberspringen, solange noch etwas kommt.
+                // Kommt nichts Passendes mehr, wird das Schwerste der Folge genommen.
+                while (hoechste && r.rating < hoechste - SPIELRAUM && pos < ids.length) {
+                    vorrat.delete(id);
+                    id = ids[pos]; r = await holen(id); pos++;
+                }
+                hoechste = Math.max(hoechste, r.rating || 0);
                 gesehenMerken(id);
                 vorrat.delete(id);
                 vorladen();

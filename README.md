@@ -951,8 +951,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=15"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=15"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=16"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=16"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
 
@@ -982,6 +982,8 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 **Pfeile zeichnen (wie auf Lichess):** Die rechte Maustaste öffnet auf dem Brett kein Menü mehr. Rechts ziehen zeichnet einen Pfeil, ein Rechtsklick auf ein Feld einen Kreis. Normal ist er grün, mit Shift rot, mit Alt blau, mit Strg gelb. Derselbe Pfeil nochmals entfernt ihn. Ein Linksklick oder eine neue Stellung räumt alles weg.
 
 **Für beide:** Beim letzten Zug zählt jedes Matt (wie bei Lichess). Ziehen per Antippen (mögliche Felder werden markiert) oder mit Maus/Finger. **Umwandlung:** Der Schalter **„Automatisch zur Dame umwandeln“** in der Seitenleiste (Vorgabe: an, der Browser merkt sich die Wahl) wandelt sofort in eine Dame um. Verlangt die Lösung ausdrücklich Turm, Läufer oder Springer, wird trotzdem gefragt. Ist der Schalter aus, wählt man jedes Mal selbst. Die eigene Bestleistung merkt sich der Browser.
+
+**Keine Wiederholungen:** Lichess gibt die Streak-Folge eine Weile lang allen gleich heraus. Ohne Gegenmassnahme bekäme man in Leiter und Sprint und in jeder neuen Runde dieselben Rätsel. Darum merkt sich der Browser die Kennungen aller gezeigten Rätsel (beide Modi gemeinsam, höchstens 4000, je 90 Tage, Schlüssel `taktik-gesehen`) und überspringt sie. Reihenfolge und Steigerung bleiben dabei erhalten. Erst wenn von einer Folge fast alles schon gesehen ist, gibt es lieber Wiederholungen als gar keine Rätsel.
 
 **Woher die Rätsel kommen:** Auf GitHub liegt keine Rätsel-Datei. Der Browser holt von Lichess eine Folge von rund 150 Kennungen (`/api/streak`) und jedes Rätsel einzeln (`/api/puzzle/<id>`, etwa 1 KB), einige im Voraus. Bremst Lichess, erscheint „Nochmal versuchen“ – im Sprint hält dabei die Uhr an.
 

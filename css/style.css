@@ -6583,11 +6583,12 @@ body.light-theme .zr-tempo { border-color: rgba(15, 23, 42, .2); }
 .zr-regent button:hover { filter: brightness(1.25); }
 .zr-regent span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 .zr-zeit input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 26px; margin: 4px 0 0; background: none; cursor: pointer; }
-.zr-zeit input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--accent-color) var(--fuell, 100%), rgba(148, 163, 184, .3) var(--fuell, 100%)); }
-.zr-zeit input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--accent-color) var(--fuell, 100%), rgba(148, 163, 184, .3) var(--fuell, 100%)); }
+.zr-zeit input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, rgba(148, 163, 184, .3) var(--ab, 0%), var(--accent-color) var(--ab, 0%) var(--fuell, 100%), rgba(148, 163, 184, .3) var(--fuell, 100%)); }
+.zr-zeit input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, rgba(148, 163, 184, .3) var(--ab, 0%), var(--accent-color) var(--ab, 0%) var(--fuell, 100%), rgba(148, 163, 184, .3) var(--fuell, 100%)); }
 .zr-zeit input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: #fff; border: 4px solid var(--accent-color); box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
 .zr-zeit input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 4px solid var(--accent-color); }
 .zr-zeit input[type=range]:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; border-radius: 8px; }
+.zr-spanne { margin: 0.6rem 0 0; font-size: 0.86rem; color: var(--text-secondary); } .zr-spanne b { color: var(--text-primary); }
 .zr-marken { position: relative; height: 1.1rem; margin: 0 10px; font-size: 0.72rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .zr-marken span { position: absolute; transform: translateX(-50%); }
 .zr-regent-text { margin: 0.6rem 0 0; font-size: 0.8rem; color: var(--text-secondary); }
@@ -7049,3 +7050,21 @@ body.light-theme .tk-tagkarte small { color: #8a6508; }
     .tk-ende-knoepfe .btn, .tk-ende-knoepfe .ot-knopf { padding: 0.5rem 0.9rem; font-size: 0.8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-tag-ende.ok { animation: none; } .tk-motiv:hover { transform: none; } }
+
+/* ==========================================================================
+   STARTSEITE: Auf einen Blick (Liga-Center und Zeitreise)
+   ========================================================================== */
+.start-raster { --lc-s: #10b981; --lc-u: #f59e0b; --lc-n: #f43f5e; --lc-gold: var(--accent-color); display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1.4rem; } body.light-theme .start-raster { --lc-s: #047857; --lc-u: #b45309; --lc-n: #be123c; --lc-gold: #8a6508; }
+.start-raster.ohne-liga { grid-template-columns: 1fr; } .ohne-liga .start-liga { display: none; }
+.start-liga { padding: 1.3rem 1.4rem 0.7rem; min-height: 260px; } .start-liga:hover { transform: none; } .start-warte { color: var(--text-secondary); }
+.start-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.3rem 1rem; margin-bottom: 0.6rem; } .start-kopf h3 { margin: 0; font-family: var(--font-heading); font-size: 1.4rem; color: var(--text-primary); } .start-kopf a { color: var(--lc-gold); font-weight: 600; text-decoration: none; } .start-kopf a:hover { text-decoration: underline; }
+.lc-s-zeile { display: grid; grid-template-columns: minmax(0, 1.15fr) auto auto minmax(0, 1.35fr); align-items: center; gap: 0.4rem 1.2rem; margin: 0 -0.7rem; padding: 0.8rem 0.7rem; border-top: 1px solid var(--glass-border); border-radius: 10px; color: var(--text-primary); text-decoration: none; transition: background .2s; } .lc-s-zeile:hover { background: rgba(212, 175, 55, .1); } .lc-s-zeile:focus-visible { outline: 2px solid var(--accent-color); }
+.lc-s-wer { min-width: 0; } .lc-s-wer i { display: inline-block; margin-right: 0.45rem; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--gold-gradient); color: #1a1205; font-style: normal; font-size: 0.7rem; font-weight: 700; vertical-align: 2px; } .lc-s-wer small { display: block; font-size: 0.8rem; color: var(--text-secondary); }
+.lc-s-rang { min-width: 3.4rem; text-align: center; line-height: 1.1; } .lc-s-rang b { display: block; font-family: var(--font-heading); font-size: 1.7rem; color: var(--lc-gold); font-variant-numeric: lining-nums; } .lc-s-rang small { font-size: 0.76rem; color: var(--text-secondary); white-space: nowrap; }
+.lc-s-form { display: flex; min-width: 4.6rem; } .lc-s-info { font-size: 0.86rem; line-height: 1.5; color: var(--text-secondary); } .lc-s-info b { color: var(--text-primary); }
+.start-blick .zr-verweis { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 1.1rem; margin: 0; } .start-blick .zr-verweis-text { flex: none; } .start-blick .zr-verweis small { margin-bottom: 0; } .start-blick .zr-mini { flex: 0 0 100px; }
+/* Die ganze Karte fuehrt zum Rennen (der Knopf dehnt sich unsichtbar aus), "Bestenliste" liegt darueber. */
+.start-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; } .start-knoepfe a { text-decoration: none; } .start-knoepfe .zr-verweis-knopf::after { content: ""; position: absolute; inset: 0; border-radius: 18px; } .start-knoepfe .zr-verweis-knopf:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 3px; } .start-knoepfe .ot-knopf { position: relative; z-index: 2; }
+.start-raster.ohne-liga .zr-mini { min-height: 100px; }
+@media (max-width: 960px) { .start-raster { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .start-liga { padding: 1.1rem 1rem 0.5rem; } .lc-s-zeile { grid-template-columns: minmax(0, 1fr) auto; } .lc-s-form { grid-column: 1; } .lc-s-rang { grid-row: 1 / span 2; grid-column: 2; } .lc-s-info { grid-column: 1 / -1; } }

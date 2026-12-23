@@ -29,7 +29,7 @@
     <meta property="og:site_name" content="Schach-Rheinfelden" />
 
     <!-- App Styles -->
-    <link rel="stylesheet" href="css/style.css?v=192">
+    <link rel="stylesheet" href="css/style.css?v=195">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -120,16 +120,7 @@
 
             <!-- Rätsel des Tages: erscheint erst, wenn Lichess es geliefert hat. Geladen wird
                  taktik.js nur, wenn jemand in die Nähe scrollt. Version wie in pages.csv. -->
-            <div class="taktik-tag" data-skript="js/taktik.js?v=19"></div>
-            <script>
-                (function () {
-                    var el = document.querySelector('.taktik-tag');
-                    function laden() { var s = document.createElement('script'); s.src = el.dataset.skript; document.body.appendChild(s); }
-                    if (!('IntersectionObserver' in window)) return;
-                    var io = new IntersectionObserver(function (e) { if (e.some(function (x) { return x.isIntersecting; })) { io.disconnect(); laden(); } }, { rootMargin: '700px' });
-                    io.observe(el);
-                })();
-            </script>
+            <div class="taktik-tag" data-skripte="js/taktik.js?v=19"></div>
 
             <!-- Events & Training Split Section (Aktuelles) -->
             <section class="section glass-section">
@@ -180,6 +171,40 @@
                 </div>
             </section>
 
+
+            <!-- Auf einen Blick: Liga-Center und Zeitreise. Beide Skripte laden erst, wenn jemand in
+                 die Nähe scrollt; ohne sie bleiben die Verweise stehen. Versionen wie in
+                 liga-center.html und bestenliste.html. -->
+            <section class="section glass-section start-blick" data-skripte="js/liga-center.js?v=24 js/bestenliste.js?v=29">
+                <div class="container">
+                    <h2 class="section-title">Auf einen <span class="accent">Blick</span></h2>
+                    <div class="start-raster">
+                        <div class="glass-card start-liga">
+                            <div class="start-kopf"><h3>Unsere Mannschaften</h3><a href="liga-center.html">Zum Liga-Center →</a></div>
+                            <div class="lc-start"><p class="start-warte">Tabellen, Resultate und nächste Gegner …</p></div>
+                        </div>
+                        <div class="zr-verweis">
+                            <span class="zr-verweis-text"><b>Vereins-Zeitreise</b><small id="zr-verweis-text">Spiel die ewige Bestenliste als Rennen ab oder lass zwei Spieler gegeneinander antreten.</small></span>
+                            <span class="zr-mini" aria-hidden="true"></span>
+                            <span class="start-knoepfe"><a class="zr-verweis-knopf" href="zeitreise.html"><i>▶</i> Rennen starten</a><a class="ot-knopf" href="bestenliste.html">Bestenliste</a></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <script>
+                /* Bereiche mit data-skripte: Skripte erst laden, wenn der Bereich in die Nähe kommt. */
+                (function () {
+                    if (!('IntersectionObserver' in window)) return;
+                    document.querySelectorAll('[data-skripte]').forEach(function (el) {
+                        var io = new IntersectionObserver(function (e) {
+                            if (!e.some(function (x) { return x.isIntersecting; })) return;
+                            io.disconnect();
+                            el.dataset.skripte.split(' ').forEach(function (src) { var s = document.createElement('script'); s.src = src; document.body.appendChild(s); });
+                        }, { rootMargin: '700px' });
+                        io.observe(el);
+                    });
+                })();
+            </script>
 
             <!-- Tournaments Section -->
             <section id="tournaments" class="section glass-section">

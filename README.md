@@ -843,7 +843,7 @@ Gepflegt wird alles im Blatt **`online-turniere`** (wird über den GitHub-Upload
 ### Aufbau des Blatts
 
 ```csv
-serie;link;gesamtwertung;punkte;teilnahme;streich;kurzname;beschreibung;bild;team;werbung;anzeigen;notiz
+serie;link;gesamtwertung;punkte;teilnahme;streich;anzahl;kurzname;beschreibung;bild;team;werbung;anzeigen;notiz
 ```
 
 Das Blatt ist eine **Matrix**: Jede Zeile **mit Link** ist ein Turnier. Eine Zeile **ohne Link** ist die (freiwillige) **Einstellungszeile** einer Serie.
@@ -856,6 +856,7 @@ Das Blatt ist eine **Matrix**: Jede Zeile **mit Link** ist ein Turnier. Eine Zei
 | `punkte` | Punkte für Platz 1, 2, 3 … – z. B. `10,8,6,5,4,3,2,1` (Vorgabe). Auch `10-8-6` geht. | – |
 | `teilnahme` | Zusatzpunkte für jede gespielte Teilnahme (Vorgabe `1`, `0` = keine). | – |
 | `streich` | Anzahl **Streichresultate**: So viele schlechteste Ergebnisse je Spieler fallen aus der Gesamtwertung (Vorgabe `0`). | – |
+| `anzahl` | *Freiwillig:* wie viele Turniere die Serie **insgesamt** haben soll, z. B. `8`. Dann rechnet die Gesamtwertung aus, **wer noch gewinnen kann**, und der Kopf zeigt `3 / 8`. Fehlt die Spalte oder ist sie leer, heisst die Frage: Wer kann nach dem nächsten Turnier führen? | – |
 | `kurzname` | Kurzname für Links, z. B. `jans` → `…&serie=jans`. Leer = aus dem Namen gebildet (`jans-online-turniere`). **Tipp:** fest setzen – dann bleiben geteilte Links auch nach einer Umbenennung der Serie gültig. | – |
 | `beschreibung` | Kurzer Text unter dem Seriennamen: im Kopf der Serie (mit Formatierung) und – bei mehreren Serien – auf ihrer Karte in der Übersicht (als reiner Text). | – |
 | `bild` | Bild der Serie – Link (z. B. Cloudinary) oder Pfad `assets/…`, wie bei News und Terminen. Erscheint im Kopf der Serie (rechts, weich auslaufend; auf dem Handy als Streifen oben), als Bildstreifen auf ihrer Karte in der Übersicht und oben in der Karte des Countdown-Reiters. Querformat wirkt am besten. | – |
@@ -889,7 +890,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=18"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=19"></script>
 ```
 
 ### Was Besucher sehen
@@ -901,12 +902,19 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 * Ist ein `team` eingetragen, steht bei jedem **offenen** Turnier (Countdown, Karte, geplantes Turnier, Live-Hinweis, Countdown-Reiter) *„Mitspielen können nur Mitglieder des Lichess-Teams – Zuerst dem Team beitreten ↗"*. **Swiss-Turniere** sind auf Lichess immer an ein Team gebunden – dort das Team also unbedingt eintragen.
 * Turniere, die nicht zur Gesamtwertung zählen, stehen in einer Serie mit Gesamtwertung unter **„Weitere Turniere – Ohne Gesamtwertung"**, ohne Seriennummer. Im Turnier und im Countdown steht dezent *„· ohne Gesamtwertung"*.
 
+### Einladung und Rückblick
+
+* **Vor dem Turnier** stehen im Countdown drei Knöpfe: **In den Kalender** (Datei mit Beginn, Dauer und Link), **Einladung teilen** (fertiger Text samt Link auf unsere Seite) und **Einladungsbild** (mit dem Serienbild aus der Spalte `bild`). Darunter *„Zum ersten Mal dabei? So geht's"* mit den Schritten für Neulinge und den Regeln – aufgeklappt, solange in der Serie noch nichts gespielt ist.
+* **Nach dem Turnier** beginnt der Reiter *Rückblick & Rangliste* mit dem **Podest** (als Bild teilbar) und den **Höhepunkten**: grösste Überraschung (ab 50 Elo), schnellstes Matt, längste Partie, längste Siegesserie (ab 3), grösste Leistung über dem eigenen Rating (ab 50, mindestens 3 Partien), am fleissigsten (nur Arena), beliebteste Eröffnung. Alles aus den Partien gerechnet; was es nicht gab, fehlt.
+
 ### Gesamtwertung
 
 * Jeder Spieler bekommt pro **beendetem** Turnier die Punkte seines Platzes (`punkte`) plus den Teilnahmepunkt (`teilnahme`). Wer angemeldet war, aber keine Partie gespielt hat, zählt nicht.
 * Umschaltbar: **Platzierung** (Punkte je Platz) oder **Turnierpunkte** (die echten Lichess-Punkte addiert).
 * **Streichresultate** (`streich`): die schlechtesten Ergebnisse jedes Spielers fallen weg; Besucher können die Zahl auch selbst ausprobieren. Gestrichene Werte erscheinen durchgestrichen.
 * Gleichstand teilt sich den Rang. CSV-Export per Knopf.
+* Ab zwei Turnieren zeigt der **Verlauf** den Platz nach jedem Turnier; eine Linie antippen hebt sie hervor.
+* **Wer kann noch gewinnen?** Jeder bekommt rechnerisch in allen restlichen Turnieren die Höchstpunkte, die anderen keine. Streichresultate sind auf den Schluss gerechnet. Nur bei der Zählweise *Platzierung*.
 
 ### Countdown-Reiter auf allen anderen Seiten
 
@@ -930,6 +938,8 @@ Die Adresszeile zeigt immer, was gerade offen ist, und lässt sich kopieren (ode
 | Serie | `…&serie=jans` |
 | Bereich einer Serie | `…&serie=jans&bereich=spieler` (`gesamt`, `turniere`, `spieler`) |
 | Turnier | `…&serie=jans&turnier=AbCd1234` |
+| Eine Partie | `…&turnier=AbCd1234&partie=XyZ98765` – im Brett per Knopf **Link zur Partie** |
+| Eine Stellung | `…&partie=XyZ98765&zug=24` (Halbzug) – der Knopf heisst dann **Link zur Stellung** |
 | Reiter im Turnier | `…&turnier=AbCd1234&reiter=partien` (`rangliste`, `kreuz`, `partien`) |
 
 `turnier=` ist die 8-stellige Kennung aus dem Lichess-Link. Unbekannte oder veraltete Links öffnen einfach die Startansicht.

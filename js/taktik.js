@@ -348,10 +348,13 @@
     function tagDazu(tag, n) { const d = new Date(tag + 'T12:00:00'); d.setDate(d.getDate() + n); return tagText(d); }
     const TEILEN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg>';
 
-    /** Teilen-Blatt des Handys, sonst Zwischenablage mit Rueckmeldung auf dem Knopf. */
+    /** Teilen-Blatt am Handy, sonst Zwischenablage mit Rueckmeldung auf dem Knopf.
+        Der Link steht IM Text: Bekommt eine App Text und Link getrennt, uebernehmen viele nur den Link. */
     async function teilen(text, url, knopf) {
-        if (navigator.share) { try { await navigator.share({ text, url }); } catch (e) { /* zugemacht */ } return; }
         const s = knopf.querySelector('span') || knopf, alt = s.textContent, alles = text + '\n' + url;
+        if (navigator.share && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+            try { await navigator.share({ text: alles }); return; } catch (e) { if (e && e.name === 'AbortError') return; /* sonst kopieren */ }
+        }
         try { await navigator.clipboard.writeText(alles); } catch (e) { window.prompt('Zum Kopieren:', alles); return; }
         s.textContent = 'Kopiert ✓';
         setTimeout(() => { s.textContent = alt; }, 1800);
@@ -446,6 +449,7 @@
         const genug = alle.filter(x => x.n >= MOTIV_AB).sort((a, b) => a.quote - b.quote || b.n - a.n);
         return { genug, wenig: alle.filter(x => x.n > 0 && x.n < MOTIV_AB).sort((a, b) => b.n - a.n), keine: alle.filter(x => !x.n) };
     }
+    const AUSWAHL = 'taktik-auswahl', auswahl = () => (Array.isArray(lesen(AUSWAHL)) ? lesen(AUSWAHL) : []).filter(k => MOTIVE[k]);
     const SCHWER = 'taktik-schwer', SCHWER_STUFEN = { easier: 'Leicht', normal: 'Mittel', harder: 'Schwer' };
     const schwer = () => SCHWER_STUFEN[lesen(SCHWER)] ? lesen(SCHWER) : 'normal';
 
@@ -471,11 +475,14 @@
             }
         };
     }
-    /** Raetsel zu einem Motiv, einzeln von Lichess; eines im Voraus. */
-    function MotivQuelle(motiv, stufe) {
-        let vor = null, n = 0;
+    /** Raetsel zu einem oder mehreren Motiven, einzeln von Lichess; eines im Voraus.
+        Bei mehreren kommt jedes gleich oft dran, in zufaelliger Reihenfolge. */
+    function MotivQuelle(motive, stufe) {
+        let vor = null, n = 0, topf = [];
+        const naechstesMotiv = () => { if (!topf.length) topf = motive.map(k => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]); return topf.pop(); };
         const dran = new Set();
         async function neu() {
+            const motiv = naechstesMotiv();
             for (let i = 0; ; i++) {
                 const r = raetsel(await json(API + 'puzzle/next?angle=' + encodeURIComponent(motiv) + '&difficulty=' + stufe + '&n=' + (++n)));
                 if (i >= 3 || !(dran.has(r.id) || gesehenLesen()[r.id])) { dran.add(r.id); return r; }
@@ -1256,8 +1263,9 @@
                 await warte(120);
             } else {
                 setTimeout(() => Ton.richtig(), z.chess && z.chess.isCheckmate() ? 450 : 120);
-                melde('✓ Gelöst!', 'gut');
-                await warte(650);
+                const mn = z.modus === 'uebung' ? motivNamen(z.r.themen).join(', ') : '';
+                melde('✓ Gelöst!' + (mn ? ' <b>' + esc(mn) + '</b>' : ''), 'gut');
+                await warte(mn ? 1000 : 650);
             }
             if (lauf === z.lauf && z.phase === 'spiel') { if (z.modus === 'tag') tagEnde(true); else naechstes(); }
         }
@@ -1396,7 +1404,7 @@
             markiereZug(bis ? r.loesung[bis - 1] : r.letzterZug, 'letzter');
             ansichtenAufbauen(bis);
         }
-        const seitenTitel = () => z.modus !== 'uebung' || !z.training ? M().titel : z.training.art === 'fehler' ? 'Fehler-Training' : MOTIVE[z.training.motiv][0];
+        const seitenTitel = () => z.modus !== 'uebung' || !z.training ? M().titel : z.training.art === 'fehler' ? 'Fehler-Training' : z.training.motive.length > 1 ? 'Gemischte Motive' : MOTIVE[z.training.motive[0]][0];
         const amZug = () => '<div class="tk-zug"><span class="tk-farbe ' + z.seite + '" aria-hidden="true"></span><span>' + (z.phase === 'laden' ? 'Rätsel wird geladen …' : 'Du spielst <b>' + (z.seite === 'w' ? 'Weiss' : 'Schwarz') + '</b> – finde den besten Zug.') + '</span></div>';
         const meldungHtml = () => z.meldung ? '<div class="tk-meldung ' + z.meldungArt + '" role="status">' + z.meldung + '</div>' : '';
 
@@ -1420,7 +1428,7 @@
                     + '<p class="tk-klein"><b>So funktioniert es:</b> Ein falsch gelöstes Rätsel kommt morgen wieder, dann nach 3 und nach 7 Tagen. Nach drei richtigen Lösungen sitzt es.</p>';
             }
             const richtig = z.verlauf.filter(v => v.ok).length;
-            h += z.training.art === 'motiv' ? '<p class="tk-klein">' + esc(MOTIVE[z.training.motiv][1]) + '</p>' : '';
+            h += z.training.art === 'motiv' ? '<p class="tk-klein">' + (z.training.motive.length > 1 ? '<b>' + esc(motivNamen(z.training.motive).join(', ')) + '</b><br>Welches gerade dran ist, siehst du nach der Lösung.' : esc(MOTIVE[z.training.motive[0]][1])) + '</p>' : '';
             // Nach einem Fehler steht der Weiter-Knopf zuoberst - am Handy sonst unter dem Bildrand.
             const pause = z.phase === 'pause' && z.rb === null, zahlen = '<div class="tk-zahlen"><div><b>' + richtig + '</b><span>richtig</span></div><div><b>' + (z.training.art === 'fehler' ? Math.max(0, z.training.anzahl - z.verlauf.length) : z.verlauf.length - richtig) + '</b><span>' + (z.training.art === 'fehler' ? 'noch offen' : 'falsch') + '</span></div></div>';
             if (!pause) h += zahlen;
@@ -1497,14 +1505,15 @@
         /* ── Ueben ───────────────────────────────────────────────────── */
         async function uebungStart(training) {
             const alle = training.art === 'fehler' ? (fehlerFaellig().length ? fehlerFaellig() : Object.keys(fehlerLesen())) : null;
-            if (alle && !alle.length || training.art === 'motiv' && !MOTIVE[training.motiv]) { z.training = null; z.phase = 'start'; zeichne(); return; }
+            const motive = (training.motive || []).filter(k => MOTIVE[k]);
+            if (alle ? !alle.length : !motive.length) { z.training = null; z.phase = 'start'; zeichne(); return; }
             uhrStopp();
             const lauf = ++z.lauf;
-            Object.assign(z, LEER(), { phase: 'laden', startZeit: Date.now(), training: { art: training.art, motiv: training.motiv, anzahl: alle ? alle.length : 0 } });
+            Object.assign(z, LEER(), { phase: 'laden', startZeit: Date.now(), training: { art: training.art, motive, anzahl: alle ? alle.length : 0 } });
             zeichne();
             try {
                 Chess = await chessLaden();
-                quelle = quellen.uebung = alle ? ListeQuelle(alle, 2) : MotivQuelle(training.motiv, schwer());
+                quelle = quellen.uebung = alle ? ListeQuelle(alle, 2) : MotivQuelle(motive, schwer());
                 await quelle.start();
                 if (lauf === z.lauf) await naechstes();
             } catch (e) { if (lauf === z.lauf) fehler(e); }
@@ -1526,26 +1535,29 @@
                     + '<button type="button" class="' + (z.training.art === 'motiv' ? 'ot-knopf' : 'btn btn-primary') + '" data-tk-aktion="uebersicht">Zur Übersicht</button></div>'
                     + '<div class="tk-ende-links"><button type="button" class="tk-ueber-zu tk-zum-rueckblick" data-tk-aktion="rueckblick">Alle Rätsel im Rückblick ↓</button></div></div>';
             }
-            if (!alle.length) return '<div class="tk-ueber-karte"><h3>Noch keine Fehler</h3><p>Spiel eine Runde Leiter oder Sprint: Was danebengeht, kommt hierher und taucht morgen wieder auf.</p><p>Oder wähle unten ein <b>Motiv</b> und leg gleich los.</p>'
-                + '<button type="button" class="btn btn-primary" data-tk-aktion="zu-motiven">Motiv wählen ↓</button></div>';
+            if (!alle.length) return '<div class="tk-ueber-karte"><h3>Noch keine Fehler</h3><p>Spiel eine Runde Leiter oder Sprint: Was danebengeht, kommt hierher und taucht morgen wieder auf.</p><p>Oder wähle unten ein oder mehrere <b>Motive</b> und leg gleich los.</p>'
+                + '<button type="button" class="btn btn-primary" data-tk-aktion="zu-motiven">Motive wählen ↓</button></div>';
             const wann = alle.map(x => x[1].t).sort()[0];
             return '<div class="tk-ueber-karte"><h3>' + (faellig ? faellig + (faellig === 1 ? ' Rätsel wartet' : ' Rätsel warten') + ' auf dich' : 'Heute ist nichts fällig') + '</h3>'
                 + '<p>' + (faellig ? 'Hier hast du dich vertan. Weisst du es jetzt?' : 'Das nächste kommt ' + (wann === tagDazu(heute(), 1) ? 'morgen' : 'am ' + Number(wann.slice(8)) + '.' + Number(wann.slice(5, 7)) + '.') + ' wieder. Üben kannst du trotzdem.') + '</p>'
-                + '<div class="tk-ende-knoepfe"><button type="button" class="btn btn-primary" data-tk-aktion="start">' + (faellig ? 'Los geht’s' : 'Trotzdem üben') + '</button><button type="button" class="ot-knopf" data-tk-aktion="zu-motiven">Motiv wählen ↓</button></div></div>';
+                + '<div class="tk-ende-knoepfe"><button type="button" class="btn btn-primary" data-tk-aktion="start">' + (faellig ? 'Los geht’s' : 'Trotzdem üben') + '</button><button type="button" class="ot-knopf" data-tk-aktion="zu-motiven">Motive wählen ↓</button></div></div>';
         }
-        /** Staerken und Schwaechen: je Motiv ein Balken, ein Klick uebt es. */
+        /** Staerken und Schwaechen: je Motiv ein Balken. Antippen waehlt aus - auch mehrere -, unten geht es los. */
         function zeichneProfil() {
             const el = $('profil');
             el.hidden = z.modus !== 'uebung';
             if (el.hidden) { el.innerHTML = ''; return; }
-            const { genug, wenig, keine } = motiveStand(), an = z.training && z.training.art === 'motiv' ? z.training.motiv : '';
-            const zeile = (x, i) => '<button type="button" class="tk-motiv' + (x.k === an ? ' an' : '') + (i === 0 && x.quote < 0.8 ? ' tipp' : '') + '" data-tk-motiv="' + x.k + '" title="' + esc(MOTIVE[x.k][1]) + '"><span class="tk-motiv-name">' + esc(x.name) + (i === 0 && x.quote < 0.8 ? '<em>Hier lohnt es sich</em>' : '') + '</span>'
+            const { genug, wenig, keine } = motiveStand(), an = auswahl(), laeuft = z.training && z.training.art === 'motiv' && z.phase !== 'ende' ? z.training.motive : null;
+            const zeile = (x, i) => '<button type="button" aria-pressed="' + an.includes(x.k) + '" class="tk-motiv' + (an.includes(x.k) ? ' an' : '') + (i === 0 && x.quote < 0.8 ? ' tipp' : '') + '" data-tk-motiv="' + x.k + '" title="' + esc(MOTIVE[x.k][1]) + '"><span class="tk-motiv-name">' + esc(x.name) + (i === 0 && x.quote < 0.8 ? '<em>Hier lohnt es sich</em>' : '') + '</span>'
                 + '<span class="tk-motiv-zahl"><b>' + Math.round(x.quote * 100) + ' %</b><small>' + x.ok + ' von ' + x.n + '</small></span><span class="tk-motiv-balken"><i style="width:' + Math.max(3, x.quote * 100).toFixed(0) + '%"></i></span></button>';
-            const chip = x => '<button type="button" class="tk-motiv-chip' + (x.k === an ? ' an' : '') + '" data-tk-motiv="' + x.k + '" title="' + esc(MOTIVE[x.k][1]) + '">' + esc(x.name) + (x.n ? ' <small>' + x.ok + '/' + x.n + '</small>' : '') + '</button>';
-            el.innerHTML = '<div class="tk-profil-kopf"><div><h3>Stärken und Schwächen</h3><p class="tk-klein">' + (genug.length ? 'Deine letzten Rätsel je Motiv, das schwächste zuerst. Antippen, um es zu üben.' : 'Nach ein paar Rätseln siehst du hier, welche Motive dir liegen. Üben kannst du sie schon jetzt.') + '</p></div>'
+            const chip = x => '<button type="button" aria-pressed="' + an.includes(x.k) + '" class="tk-motiv-chip' + (an.includes(x.k) ? ' an' : '') + '" data-tk-motiv="' + x.k + '" title="' + esc(MOTIVE[x.k][1]) + '">' + esc(x.name) + (x.n ? ' <small>' + x.ok + '/' + x.n + '</small>' : '') + '</button>';
+            el.innerHTML = '<div class="tk-profil-kopf"><div><h3>Stärken und Schwächen</h3><p class="tk-klein">' + (genug.length ? 'Deine letzten Rätsel je Motiv, das schwächste zuerst. Wähle eines oder mehrere zum Üben.' : 'Nach ein paar Rätseln siehst du hier, welche Motive dir liegen. Wähle eines oder mehrere und leg los.') + '</p></div>'
                 + '<div class="tk-rb-filter" role="group" aria-label="Schwierigkeit">' + Object.keys(SCHWER_STUFEN).map(k => '<button type="button" data-tk-schwer="' + k + '" class="' + (schwer() === k ? 'aktiv' : '') + '" aria-pressed="' + (schwer() === k) + '">' + SCHWER_STUFEN[k] + '</button>').join('') + '</div></div>'
                 + (genug.length ? '<div class="tk-motive">' + genug.map(zeile).join('') + '</div>' : '')
-                + (wenig.length || keine.length ? (genug.length ? '<h4>Noch wenig gesehen</h4>' : '') + '<div class="tk-motiv-chips">' + wenig.concat(keine).map(chip).join('') + '</div>' : '');
+                + (wenig.length || keine.length ? (genug.length ? '<h4>Noch wenig gesehen</h4>' : '') + '<div class="tk-motiv-chips">' + wenig.concat(keine).map(chip).join('') + '</div>' : '')
+                + '<div class="tk-auswahl' + (an.length ? ' an' : '') + '"><span>' + (an.length ? '<b>' + (an.length === 1 ? '1 Motiv' : an.length + ' Motive') + '</b> ' + esc(motivNamen(an).join(', ')) : 'Noch nichts gewählt.') + '</span><div>'
+                + (genug.length > 2 && !an.length ? '<button type="button" class="ot-knopf" data-tk-aktion="schwaechste">Meine drei schwächsten</button>' : '') + (an.length ? '<button type="button" class="ot-knopf" data-tk-aktion="abwaehlen">Abwählen</button>' : '')
+                + '<button type="button" class="btn btn-primary" data-tk-aktion="motive-start"' + (an.length ? '' : ' disabled') + '>' + (laeuft ? 'Neu starten' : 'Üben starten') + '</button></div></div>';
         }
         function hochZumBrett() { try { if (brett.getBoundingClientRect().top < 0) brett.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { /* alt */ } }
 
@@ -1599,6 +1611,9 @@
             else if (was === 'naechstes') { if (z.phase === 'pause') naechstes(); }
             else if (was === 'uebung-ende') uebungEnde();
             else if (was === 'uebersicht') { z.lauf++; Object.assign(z, LEER()); zeichne(); }
+            else if (was === 'motive-start') { uebungStart({ art: 'motiv', motive: auswahl() }); hochZumBrett(); }
+            else if (was === 'abwaehlen') { schreiben(AUSWAHL, []); zeichneProfil(); }
+            else if (was === 'schwaechste') { schreiben(AUSWAHL, motiveStand().genug.slice(0, 3).map(x => x.k)); zeichneProfil(); }
             else if (was === 'zu-uebung') modusWechsel('uebung');
             else if (was === 'zu-motiven') { try { $('profil').scrollIntoView({ behavior: ruhig ? 'auto' : 'smooth', block: 'start' }); } catch (e) { /* alt */ } }
             else return false;
@@ -1752,7 +1767,13 @@
                 return;
             }
             const mo = ev.target.closest('[data-tk-motiv]');
-            if (mo) { uebungStart({ art: 'motiv', motiv: mo.dataset.tkMotiv }); hochZumBrett(); return; }
+            if (mo) {
+                const k = mo.dataset.tkMotiv, a = auswahl();
+                schreiben(AUSWAHL, a.includes(k) ? a.filter(x => x !== k) : a.concat(k));
+                zeichneProfil();
+                const f = $('profil').querySelector('[data-tk-motiv="' + k + '"]'); if (f) f.focus({ preventScroll: true });
+                return;
+            }
             const sw = ev.target.closest('[data-tk-schwer]');
             if (sw) { schreiben(SCHWER, sw.dataset.tkSchwer); zeichneProfil(); return; }
             const nv = ev.target.closest('[data-tk-nav]');
@@ -1794,43 +1815,110 @@
         return { z, start, spielerZug, joker, ende, modusWechsel, eintragen, blaettern, rueckblickZeigen, rueckblickZurueck, zielZug, uebungStart, duellLink };
     }
 
-    /* ── Eigene Seite: Bestenliste ──────────────────────────────────── */
+    /* ── Eigene Seite: Bestenliste ──────────────────────────────────────
+       Podest, Rangliste, Monatssieger und je Person ein Fenster - alles aus
+       data/taktik-bestenliste.csv gerechnet. Adresse: &modus=sprint
+       &monat=2026-11 (oder allzeit) &spieler=Name. */
+    /** Sieger jedes abgeschlossenen Monats, der neuste zuerst. */
+    function monatssieger(zeilen, modus) {
+        const jetzt = monatJetzt(), monate = [...new Set((zeilen || []).filter(e => e.modus === modus && /^\d{4}-\d{2}$/.test(e.monat) && e.monat < jetzt).map(e => e.monat))].sort().reverse();
+        return monate.map(m => { const a = auswerten(zeilen, modus, m, 1).monat[0]; return { monat: m, name: a.name, punkte: a.punkte }; });
+    }
     function Bestenseite(wurzel) {
-        const p = new URLSearchParams(location.search);
-        const s = { modus: (MODI[p.get('modus')] || {}).liste ? p.get('modus') : 'leiter', monat: '', daten: null, lauf: 0 };
-        wurzel.innerHTML = '<div class="tk-modi" role="tablist" aria-label="Spielart">'
-            + reiterHtml(true) + '</div>'
-            + '<div class="tk-bestenliste glass-card tk-seite-liste" data-tk="inhalt"><p class="tk-leer">Wird geladen …</p></div>';
+        const p = new URLSearchParams(location.search), monatVon = m => m === 'allzeit' || /^\d{4}-\d{2}$/.test(m || '') ? m : '';
+        const s = { modus: (MODI[p.get('modus')] || {}).liste ? p.get('modus') : 'leiter', monat: monatVon(p.get('monat')), person: p.get('spieler') || '', zeilen: undefined, gezeigt: '' };
+        wurzel.innerHTML = '<div class="tk-modi" role="tablist" aria-label="Spielart">' + reiterHtml(true) + '</div>'
+            + '<div class="tk-seite-liste" data-tk="inhalt"><p class="tk-leer">Wird geladen …</p></div>';
         const inhalt = wurzel.querySelector('[data-tk="inhalt"]');
-        function zeichne() {
-            wurzel.querySelectorAll('[data-tk-modus]').forEach(b => { const an = b.dataset.tkModus === s.modus; b.classList.toggle('aktiv', an); b.setAttribute('aria-selected', String(an)); });
-            const d = s.daten;
-            if (d === null) { inhalt.innerHTML = '<p class="tk-leer">Wird geladen …</p>'; return; }
-            if (!d || d.ok === false) { inhalt.innerHTML = '<p class="tk-leer">' + (d === undefined ? 'Die Bestenliste ist noch nicht eingerichtet.' : 'Die Bestenliste ist gerade nicht erreichbar.') + '</p>'; return; }
-            const wahl = (d.monate || []).length > 1 ? '<label class="tk-monatwahl">Monat <select data-tk="monat">' + d.monate.map(m => '<option value="' + esc(m.wert) + '"' + (m.wert === d.monatSchluessel ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></label>' : '';
-            inhalt.innerHTML = '<div class="tk-liste-kopf"><h3>🏆 ' + MODI[s.modus].titel + '</h3>' + wahl
-                + '<a class="btn btn-primary" href="' + SEITE_SPIEL + '&modus=' + s.modus + '">Jetzt spielen →</a></div>'
-                + '<div class="tk-listen">' + listeHtml((d.aktuell ? 'Diesen Monat' : 'Monat') + ' <small>' + esc(d.monatName) + '</small>', d.monat)
-                + listeHtml('Allzeit', d.allzeit) + '</div>'
-                + '<p class="tk-fuss">Je Name zählt das beste Ergebnis. Bei Gleichstand steht vorne, wer die Punkte zuerst erreicht hat. Datum = Tag des Rekords (Uhrzeit beim Darüberfahren).</p>';
+        const gleich = (a, b) => a.toLowerCase() === String(b || '').toLowerCase();
+        const wort = n => n + ' Rätsel';
+
+        function adresse() {
+            const u = new URL(location.href), q = (k, v) => v ? u.searchParams.set(k, v) : u.searchParams.delete(k);
+            q('modus', s.modus); q('monat', s.monat === monatJetzt() ? '' : s.monat); q('spieler', s.person);
+            return u;
         }
-        async function laden() {
-            const lauf = ++s.lauf;
-            if (!s.zeilenGeladen) { s.daten = null; zeichne(); }
-            const zeilen = await rangLaden();
-            s.zeilenGeladen = true;
-            if (lauf !== s.lauf) return;
-            s.daten = auswerten(zeilen, s.modus, s.monat, 25);
-            zeichne();
+        const merken = () => { try { const u = adresse(); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* gesperrt */ } };
+
+        /** Wo stehst du, und was fehlt zum naechsten Platz? */
+        function lageHtml(liste, laeuft) {
+            const ich = lesen(NAME_SPEICHER) || '', i = ich ? liste.findIndex(e => gleich(e.name, ich)) : -1;
+            let t;
+            if (!liste.length) t = laeuft ? '<b>Der erste Platz ist noch frei.</b> Ein gelöstes Rätsel genügt.' : 'In diesem Monat hat niemand gespielt.';
+            else if (i === 0) t = '<b>Du führst!</b>' + (liste[1] ? ' Vorsprung auf ' + esc(liste[1].name) + ': ' + (liste[0].punkte - liste[1].punkte) + '.' : '');
+            else if (i > 0) t = '<b>Du bist ' + (i + 1) + '.</b> Mit ' + (liste[i - 1].punkte + 1) + ' gelösten Rätseln überholst du ' + esc(liste[i - 1].name) + '.';
+            else if (laeuft) t = '<b>Du bist noch nicht dabei.</b> Ab ' + (liste[0].punkte + 1) + ' gelösten Rätseln übernimmst du die Spitze.';
+            else return '';
+            return '<p class="tk-lage">' + t + '</p>';
+        }
+        /** Podest; freie Plaetze laden zum Spielen ein. */
+        function podestHtml(liste, neu, laeuft) {
+            const stufe = i => {
+                const e = liste[i], medaille = ['🥇', '🥈', '🥉'][i];
+                if (!e && !laeuft) return '<span></span>';
+                const wer = e ? '<i aria-hidden="true">' + medaille + '</i><b>' + esc(e.name) + '</b><small>' + wort(e.punkte) + (e.datum ? ' · ' + e.datum.slice(0, 6) : '') + '</small>' : '<i aria-hidden="true">' + medaille + '</i><b>noch frei</b><small>Hol ihn dir!</small>';
+                return e ? '<button type="button" class="ot-stufe p' + (i + 1) + '" data-tk-person="' + esc(e.name) + '"><span class="ot-stufe-wer">' + wer + '</span><span class="ot-stufe-block"><em>' + (i + 1) + '</em></span></button>'
+                    : '<a class="ot-stufe frei p' + (i + 1) + '" href="' + SEITE_SPIEL + '&modus=' + s.modus + '"><span class="ot-stufe-wer">' + wer + '</span><span class="ot-stufe-block"><em>' + (i + 1) + '</em></span></a>';
+            };
+            return '<div class="ot-podest tk-podest' + (neu ? ' lebt' : '') + '" style="--ab:0ms"><div class="ot-podest-reihe">' + stufe(1) + stufe(0) + stufe(2) + '</div></div>';
+        }
+        function zeichne() {
+            wurzel.querySelectorAll('.tk-modi [data-tk-modus]').forEach(b => { const an = b.dataset.tkModus === s.modus; b.classList.toggle('aktiv', an); b.setAttribute('aria-selected', String(an)); });
+            const zeilen = s.zeilen || [], jetzt = monatJetzt(), d = auswerten(zeilen, s.modus, s.monat, 100), allzeit = s.monat === 'allzeit';
+            // Der gewaehlte Monat kann in dieser Spielart fehlen - dann der laufende.
+            if (!allzeit && s.monat && !d.monate.some(m => m.wert === s.monat)) { s.monat = ''; return zeichne(); }
+            const wahl = allzeit ? 'allzeit' : d.monatSchluessel, liste = allzeit ? d.allzeit : d.monat, laeuft = allzeit || d.aktuell, ich = lesen(NAME_SPEICHER) || '';
+            const monate = d.monate.map(m => m.wert), i = monate.indexOf(wahl), n = new Date(), rest = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate() - n.getDate();
+            const neu = s.gezeigt !== s.modus + wahl; s.gezeigt = s.modus + wahl;
+            const pfeil = (ziel, zeichen, titel) => '<button type="button" class="tk-nav-knopf" data-tk-monat="' + (ziel || '') + '" aria-label="' + titel + '" title="' + titel + '"' + (ziel ? '' : ' disabled') + '>' + zeichen + '</button>';
+            const spitze = liste.length ? liste[0].punkte : 1, rekord = d.allzeit[0], sieger = monatssieger(zeilen, s.modus);
+            inhalt.innerHTML = '<div class="tk-liste-raster"><section class="tk-bestenliste glass-card"><div class="tk-liste-kopf"><div class="tk-monatwahl">' + pfeil(allzeit ? '' : monate[i + 1], '‹', 'Früherer Monat')
+                + '<select data-tk="monat" aria-label="Zeitraum">' + d.monate.map(m => '<option value="' + esc(m.wert) + '"' + (m.wert === wahl ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '<option value="allzeit"' + (allzeit ? ' selected' : '') + '>Allzeit</option></select>'
+                + pfeil(allzeit ? '' : monate[i - 1], '›', 'Späterer Monat') + '</div><span class="tk-frist">' + (allzeit ? 'bestes Ergebnis je Name' : !d.aktuell ? 'abgeschlossen' : rest ? 'noch ' + rest + (rest === 1 ? ' Tag' : ' Tage') : 'letzter Tag!') + '</span></div>'
+                + podestHtml(liste, neu, laeuft) + lageHtml(liste, laeuft)
+                + (liste.length > 3 ? '<ol class="tk-raenge">' + liste.slice(3, 50).map((e, k) => '<li><button type="button" data-tk-person="' + esc(e.name) + '"' + (gleich(e.name, ich) ? ' class="du"' : '') + (e.datum ? ' title="' + esc('aufgestellt am ' + e.datum + (e.uhrzeit ? ' um ' + e.uhrzeit : '')) + '"' : '') + '><span class="tk-platz">' + (k + 4) + '.</span><span class="tk-name">' + esc(e.name) + '</span><span class="tk-rang-balken"><i style="width:' + (e.punkte / spitze * 100).toFixed(1) + '%"></i></span><b>' + e.punkte + '</b></button></li>').join('') + '</ol>' : '')
+                + '<div class="tk-ende-knoepfe tk-liste-fuss"><a class="btn btn-primary" href="' + SEITE_SPIEL + '&modus=' + s.modus + '">Jetzt spielen →</a>' + (liste.length ? '<button type="button" class="ot-knopf" data-tk-teilen>' + TEILEN + '<span>Rangliste teilen</span></button>' : '') + '</div></section>'
+                + '<aside class="tk-neben">' + (rekord ? '<button type="button" class="tk-rekordkarte glass-card" data-tk-person="' + esc(rekord.name) + '"><small>Rekord aller Zeiten</small><b>' + rekord.punkte + '</b><span>' + esc(rekord.name) + (rekord.datum ? '<em>' + esc(rekord.datum) + '</em>' : '') + '</span></button>' : '')
+                + '<section class="tk-bestenliste glass-card"><h3>Monatssieger</h3>' + (sieger.length ? '<ol class="tk-sieger">' + sieger.slice(0, 24).map(m => '<li><button type="button" data-tk-monat="' + m.monat + '"' + (m.monat === wahl ? ' class="an"' : '') + '><small>' + esc(monatName(m.monat)) + '</small><span>🥇 ' + esc(m.name) + '</span><b>' + m.punkte + '</b></button></li>').join('') + '</ol>'
+                    : '<p class="tk-leer">Der erste Monatssieger steht am Monatsende fest.</p>') + '</section></aside></div>'
+                + '<p class="tk-fuss">Je Name zählt das beste Ergebnis. Bei Gleichstand steht vorne, wer die Punkte zuerst erreicht hat. Ein Klick auf einen Namen zeigt alle Monate.</p>';
+            merken();
+        }
+
+        /** Alle Monate einer Person in beiden Spielarten. */
+        function personZeigen(name, herkunft) {
+            const eigene = (s.zeilen || []).concat(eigeneEintraege).filter(e => gleich(e.name, name));
+            if (!eigene.length) { s.person = ''; merken(); return; }
+            s.person = eigene[0].name; merken();
+            const teil = modus => {
+                const von = eigene.filter(e => e.modus === modus), je = new Map();
+                von.forEach(e => je.set(e.monat, Math.max(je.get(e.monat) || 0, e.punkte)));
+                if (!je.size) return '<section><h3>' + MODI[modus].titel + '</h3><p class="tk-leer">Noch kein Eintrag.</p></section>';
+                const monate = [...je.keys()].sort().slice(-12), best = Math.max(...je.values()), platz = auswerten(s.zeilen, modus, '', 1e6).allzeit.findIndex(e => gleich(e.name, name)) + 1, siege = monatssieger(s.zeilen, modus).filter(m => gleich(m.name, name)).length;
+                return '<section><h3>' + MODI[modus].titel + '</h3><div class="tk-zahlen"><div><b>' + best + '</b><span>Bestwert</span></div><div><b>' + platz + '.</b><span>Allzeit</span></div><div><b>' + siege + '×</b><span>Monatssieg</span></div></div>'
+                    + '<div class="tk-monatsbalken">' + monate.map(m => '<span title="' + esc(monatName(m)) + ': ' + je.get(m) + '"><b>' + je.get(m) + '</b><i class="' + (je.get(m) === best ? 'best' : '') + '" style="height:' + Math.max(6, je.get(m) / best * 100).toFixed(0) + '%"></i><small>' + MONATSNAMEN[Number(m.slice(5)) - 1].slice(0, 3) + '<br>' + m.slice(2, 4) + '</small></span>').join('') + '</div></section>';
+            };
+            const f = document.createElement('div');
+            f.className = 'modal tk-person'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true'); f.setAttribute('aria-label', s.person);
+            f.innerHTML = '<div class="modal-overlay" data-zu></div><div class="modal-content glass-card"><button type="button" class="close-btn" data-zu aria-label="Schliessen">&times;</button><h2>' + esc(s.person) + '</h2><div class="tk-person-teile">' + teil('leiter') + teil('sprint') + '</div></div>';
+            const zu = () => { f.remove(); document.body.style.overflow = ''; s.person = ''; merken(); const k = herkunft && [...inhalt.querySelectorAll('[data-tk-person]')].find(x => x.dataset.tkPerson === herkunft); if (k) k.focus({ preventScroll: true }); };
+            f.addEventListener('click', ev => { if (ev.target.closest('[data-zu]')) zu(); });
+            f.addEventListener('keydown', ev => { if (ev.key === 'Escape') zu(); if (ev.key === 'Tab') { ev.preventDefault(); f.querySelector('.close-btn').focus(); } });
+            document.body.appendChild(f); document.body.style.overflow = 'hidden';
+            f.querySelector('.close-btn').focus({ preventScroll: true });
         }
         wurzel.addEventListener('click', ev => {
-            const m = ev.target.closest('[data-tk-modus]');
-            if (m && m.dataset.tkModus !== s.modus) { s.modus = m.dataset.tkModus; s.monat = ''; laden(); }
+            const m = ev.target.closest('.tk-modi [data-tk-modus]'), mo = ev.target.closest('[data-tk-monat]'), pe = ev.target.closest('[data-tk-person]'), te = ev.target.closest('[data-tk-teilen]');
+            if (m) { s.modus = m.dataset.tkModus; if (s.zeilen !== undefined) zeichne(); }
+            else if (mo && mo.dataset.tkMonat) { s.monat = mo.dataset.tkMonat; zeichne(); }
+            else if (pe) personZeigen(pe.dataset.tkPerson, pe.dataset.tkPerson);
+            else if (te) {
+                const d = auswerten(s.zeilen, s.modus, s.monat, 3), all = s.monat === 'allzeit';
+                teilen('🏆 ' + MODI[s.modus].titel + ' · ' + (all ? 'Allzeit' : d.monatName) + '\n' + (all ? d.allzeit : d.monat).map((e, i) => ['🥇', '🥈', '🥉'][i] + ' ' + e.name + ' – ' + e.punkte).join('\n') + '\nSchaffst du mehr?', adresse().href, te);
+            }
         });
-        wurzel.addEventListener('change', ev => {
-            if (ev.target.matches('[data-tk="monat"]')) { s.monat = ev.target.value; laden(); }
-        });
-        laden();
+        wurzel.addEventListener('change', ev => { if (ev.target.matches('[data-tk="monat"]')) { s.monat = ev.target.value; zeichne(); } });
+        rangLaden().then(z => { s.zeilen = z || []; zeichne(); if (s.person) personZeigen(s.person); });
         return s;
     }
 
@@ -1854,7 +1942,7 @@
             w._liste = Bestenseite(w);
         });
     }
-    window.Taktik = { los, sanDeutsch, bonusFuer, Ton, comboStufe, miniBrett, tagSerie, tagDazu };
+    window.Taktik = { los, sanDeutsch, bonusFuer, Ton, comboStufe, miniBrett, tagSerie, tagDazu, monatssieger };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los);
     else los();
 })();

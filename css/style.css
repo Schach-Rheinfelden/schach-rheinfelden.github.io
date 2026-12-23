@@ -742,6 +742,12 @@ body.light-theme .dropdown-menu a:hover {
     padding: 6rem 0;
 }
 
+/* Startseite: Abstand oben und unten addieren sich zwischen zwei Bereichen. Mit 6rem je Seite
+   waren das fast 200px Leere; 3.5rem geben gut 110px - ueberall gleich. scroll-margin gleicht
+   aus, dass Sprungziele sonst unter der festen Kopfzeile laegen. */
+#home-content .section { padding: 3.5rem 0; scroll-margin-top: 45px; }
+@media (max-width: 768px) { #home-content .section { padding: 2.75rem 0; scroll-margin-top: 55px; } }
+
 .section-title {
     font-size: 2.5rem;
     margin-bottom: 3rem;
@@ -6997,7 +7003,7 @@ body.light-theme .lc-linie.fokus:not(.eigen) path { stroke: #0369a1; } body.ligh
 /* Karte auf der Startseite */
 .taktik-tag { min-height: 1px; }
 /* Kein eigener Abschnittsabstand: Die Nachbarn oben und unten bringen ihren schon mit. */
-.taktik-tag .section { padding-top: 0; padding-bottom: 0; margin: -1.5rem 0; min-height: 0; }
+#home-content .taktik-tag .section { padding: 0; margin: 0; }
 .tk-tagkarte { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: center; gap: 2rem; padding: 1.4rem; color: var(--text-primary); text-decoration: none; background: radial-gradient(80% 130% at 0 0, rgba(212, 175, 55, .18), transparent 70%), var(--glass-bg); transition: var(--transition); }
 .tk-tagkarte:hover { border-color: var(--accent-color); box-shadow: 0 14px 40px var(--gold-glow); } .tk-tagkarte:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 3px; }
 .tk-tagkarte-text { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; } .tk-tagkarte small { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-color); }

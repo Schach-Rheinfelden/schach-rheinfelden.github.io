@@ -972,18 +972,36 @@ Eingebunden in allen HTML-Dateien: `<script src="js/ot-live.js?v=6"></script>`.
 
 ---
 
-## 23. Taktik-Training (Taktik-Leiter, Taktik-Sprint, Bestenliste)
+## 23. Taktik-Training (Tagesrätsel, Leiter, Sprint, Üben, Bestenliste)
 
 Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik`):
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=17"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=17"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=18"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=18"></script>` |
 
-Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint`.
+Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint` (`tag`, `leiter`, `sprint`, `uebung`); beim Wechseln passt sich die Adresse an.
 
-### Die zwei Modi
+> **Neue Version von `taktik.js`?** Die Nummer `?v=` steht an drei Stellen: in den zwei `pages`-Zeilen und in `index.html` (Karte auf der Startseite).
+
+### Rätsel des Tages (`modus=tag`)
+
+* Das Tagesrätsel von Lichess – **für alle dasselbe**, drei Versuche. Neu laden schenkt keinen Versuch. Ein Tipp zeigt das Motiv.
+* **Tagesserie:** gelöste Tage in Folge, dazu die letzten sieben Tage als Kreise. „Ergebnis teilen“ verrät die Lösung nicht.
+* **Startseite:** Unter den News steht eine Karte mit dem Rätsel (`<div class="taktik-tag">` in `index.html`). Sie erscheint erst, wenn Lichess geantwortet hat; ohne Antwort bleibt sie weg. Zum Entfernen den Block samt Skript in `index.html` löschen.
+
+### Üben (`modus=uebung`)
+
+* **Fehler-Training:** Jedes falsch gelöste Rätsel (Tagesrätsel, Leiter, Sprint, Üben) wird gemerkt und kommt nach **1, 3 und 7 Tagen** wieder. Dreimal richtig: Es sitzt und verschwindet. Falsch: von vorne. Die rote Zahl am Reiter zeigt, wie viele heute fällig sind (höchstens 150 gemerkt).
+* **Stärken und Schwächen:** Lichess nennt zu jedem Rätsel die Motive. Je Motiv zählen die letzten 30 Rätsel; ab 4 Rätseln erscheint ein Balken, das schwächste zuerst. Antippen übt das Motiv gezielt, in Leicht, Mittel oder Schwer. Übersprungene Rätsel zählen nicht.
+* Tagesserie, Fehler und Motive stehen **nur in diesem Browser** (`taktik-tag`, `taktik-fehler`, `taktik-motive`).
+
+### Herausforderung per Link
+
+Nach einer Runde Leiter oder Sprint gibt es **„Freunde herausfordern“**. Der Link enthält die Kennungen der Rätsel (`&duell=…&ziel=24&von=Az`) – der andere bekommt **genau dieselben**, sieht laufend den Abstand und kann zurückfordern. Solche Runden zählen **nicht** für Bestenliste und Bestleistung, weil man die Rätsel schon kennen kann.
+
+### Leiter und Sprint
 
 **Taktik-Leiter** (wie *Puzzle Streak* auf Lichess):
 * Die Rätsel werden **stetig schwerer** (etwa 1000 bis 2800 Elo) – es ist die Reihenfolge, die Lichess für Puzzle Streak verwendet. Nie leichter; nach einer ganzen Folge geht es mit dem schwersten Teil einer neuen weiter.

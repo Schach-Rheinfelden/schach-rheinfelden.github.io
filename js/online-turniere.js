@@ -421,6 +421,8 @@
             spieler: null, spielerGeladen: 0,     // Rangliste (laeuft nach)
             partien: null, partienGeladen: 0, partienGekappt: false, partienLaeuft: null,
             fehler: null,
+            regeln: regelnLesen(i),
+            nurTeam: typeof i.teamMember === 'string' ? i.teamMember : '',   // Arena nur fuer ein Team
             weitere: !!link.weitere
         };
     }
@@ -981,11 +983,27 @@
             .map(([k, l]) => '<button type="button" class="ot-knopf" data-ot-einladung="' + k + '|' + esc(t.uid) + '">' + SYMBOL[k] + '<span>' + l + '</span></button>').join('') + '</div>';
     }
 
+    const VARIANTEN = { chess960: 'Chess960', crazyhouse: 'Crazyhouse', antichess: 'Räuberschach', atomic: 'Atomschach', horde: 'Horde', kingOfTheHill: 'King of the Hill', racingKings: 'Racing Kings', threeCheck: 'Three-Check', fromPosition: 'ab einer vorgegebenen Stellung' };
+    /** Was im Turnier auf Lichess eingestellt ist: Siegesserien, Berserk, Wertung, Variante, Teilnahmebedingungen. */
+    function regelnLesen(i) {
+        const zahl = (o, k) => o && Number(o[k]) || 0, b = [], v = typeof i.variant === 'object' && i.variant ? i.variant.key : i.variant;
+        if (i.onlyTitled) b.push('nur mit Schachtitel');
+        if (zahl(i.minRating, 'rating')) b.push('Rating ab ' + zahl(i.minRating, 'rating'));
+        if (zahl(i.maxRating, 'rating')) b.push('Rating bis ' + zahl(i.maxRating, 'rating'));
+        if (zahl(i.minRatedGames, 'nb')) b.push('mindestens ' + zahl(i.minRatedGames, 'nb') + ' gewertete Partien');
+        if (Number(i.minAccountAgeInDays)) b.push('Konto seit mindestens ' + Number(i.minAccountAgeInDays) + ' Tagen');
+        if (i.password || i.private) b.push('Passwort zum Turnier');
+        // Swiss: Lichess nennt die Bedingungen nur als fertigen Text (in der Sprache des Browsers).
+        if (!b.length && i.nbRounds && i.verdicts && Array.isArray(i.verdicts.list)) i.verdicts.list.forEach(x => { if (x && x.condition) b.push(String(x.condition)); });
+        return { serien: !i.noStreak, berserk: i.berserkable === true, gewertet: typeof i.rated === 'boolean' ? i.rated : null, variante: VARIANTEN[v] || '', bedingungen: b };
+    }
+
     /** Anleitung zum Aufklappen. Offen, solange in der Serie noch nichts gespielt ist. */
     function anleitung(t, offen) {
         const link = (url, text) => ' <a href="' + esc(url) + '" target="_blank" rel="noopener">' + text + ' ↗</a>';
         const schritte = [['Konto auf Lichess', 'Kostenlos und ohne Werbung.' + link('https://lichess.org/signup', 'Konto erstellen')]];
         if (t.team) schritte.push(['Dem Team beitreten', 'Mitspielen können nur Mitglieder.' + link(t.team, 'Zum Team')]);
+        else if (t.typ === 'swiss') schritte.push(['Dem Team beitreten', 'Swiss-Turniere gehören auf Lichess immer zu einem Team. Welches, steht auf der Turnierseite.']);
         schritte.push(['Zum Turnier anmelden', 'Turnier öffnen und auf Teilnehmen klicken.' + link(t.url, 'Zum Turnier')]);
         schritte.push(['Pünktlich da sein', 'Zum Start auf der Turnierseite sein – die Gegner werden dir automatisch zugelost.']);
         const regeln = t.typ === 'swiss' ? [
@@ -995,13 +1013,19 @@
         ] : [
             'Du spielst <b>' + esc(t.dauer.replace('Min.', 'Minuten')) + '</b> lang so viele Partien, wie du schaffst. Nach jeder Partie wartet gleich der nächste Gegner.',
             'Sieg <b>2</b> Punkte, Remis <b>1</b>, Niederlage <b>0</b>.',
-            'Nach <b>zwei Siegen in Folge</b> zählen die Punkte doppelt – bis du einmal nicht gewinnst.',
+            t.regeln.serien ? 'Nach <b>zwei Siegen in Folge</b> zählen die Punkte doppelt – bis du einmal nicht gewinnst.' : '',
+            t.regeln.berserk ? '<b>Berserk</b> (freiwillig, zu Beginn der Partie): Du halbierst deine Zeit' + (/\+0$/.test(t.bedenkzeit) ? '' : ' und verzichtest auf den Zuschlag') + ' – ein Sieg bringt dafür einen Punkt mehr.' : '',
             'Später einsteigen oder eine Pause machen geht jederzeit.',
             'Läuft die Zeit ab, zählt eine noch laufende Partie nicht mehr.'
         ];
+        const r = t.regeln, dazu = [
+            r.variante ? 'Gespielt wird <b>' + esc(r.variante) + '</b>.' : '',
+            r.gewertet === true ? 'Die Partien zählen für dein Lichess-Rating.' : r.gewertet === false ? 'Dein Lichess-Rating bleibt unverändert.' : '',
+            r.bedingungen.length ? '<b>Voraussetzung:</b> ' + esc(r.bedingungen.join(', ')) + '.' : ''
+        ];
         return '<details class="ot-anleitung"' + (offen ? ' open' : '') + '><summary>Zum ersten Mal dabei? So geht’s</summary>'
             + '<ol class="ot-schritte">' + schritte.map(([k, x]) => '<li><b>' + k + '</b><span>' + x + '</span></li>').join('') + '</ol>'
-            + '<div class="ot-regeln"><b>' + (t.typ === 'swiss' ? 'So läuft ein Swiss-Turnier' : 'So läuft eine Arena') + '</b><ul>' + regeln.map(r => '<li>' + r + '</li>').join('') + '</ul></div></details>';
+            + '<div class="ot-regeln"><b>' + (t.typ === 'swiss' ? 'So läuft ein Swiss-Turnier' : 'So läuft eine Arena') + '</b><ul>' + regeln.concat(dazu).filter(Boolean).map(x => '<li>' + x + '</li>').join('') + '</ul></div></details>';
     }
 
     /** Beginn in Schweizer Zeit, unabhaengig vom Geraet: { datum: '27.12.2026', zeit: '15:00', … }. */
@@ -1028,7 +1052,7 @@
     async function einladungTeilen(t, seite, knopf) {
         const o = ortszeit(t.start);
         const text = '♟️ ' + t.name + '\n' + o.wochentag + ', ' + o.tag + ' ' + o.jahr + ', ' + o.zeit + ' Uhr\n' + artText(t)
-            + '\nOnline auf Lichess, ' + (t.team ? 'mit kostenlosem Konto.' : 'ein kostenloses Konto genügt.') + (t.team ? '\nZuerst dem Team beitreten: ' + t.team : '') + '\nSpiel mit!';
+            + '\nOnline auf Lichess, ' + (t.team || t.typ === 'swiss' ? 'mit kostenlosem Konto.' : 'ein kostenloses Konto genügt.') + (t.team ? '\nZuerst dem Team beitreten: ' + t.team : t.typ === 'swiss' ? '\nZuerst dem Team des Turniers beitreten.' : '') + '\nSpiel mit!';
         if (navigator.share) { window.shareContent(t.name, text, seite); return; }
         const s = knopf.querySelector('span'), alles = text + '\n' + seite;
         try { await navigator.clipboard.writeText(alles); } catch (e) { window.prompt('Einladung kopieren:', alles); return; }
@@ -1084,7 +1108,7 @@
         const br = chips.map(x => c.measureText(x).width + 64), ges = br.reduce((a, b) => a + b + 20, -20); let x = (B - ges) / 2; y = 1100;
         chips.forEach((t2, i) => { W.rundeck(c, x, y, br[i], 66, 33); c.strokeStyle = gold; c.lineWidth = 2.5; c.stroke(); schreib(t2, x + br[i] / 2, y + 45, '600 34px ' + SANS, K.text); x += br[i] + 20; });
         const adr = t.url.replace('https://', '');
-        schreib(t.team ? 'Mit kostenlosem Lichess-Konto – zuerst unserem Team beitreten' : 'Kostenloses Lichess-Konto genügt', m, 1218, '400 32px ' + SANS, K.textLeise);
+        schreib(t.team || t.typ === 'swiss' ? 'Mit kostenlosem Lichess-Konto – zuerst dem Team beitreten' : 'Kostenloses Lichess-Konto genügt', m, 1218, '400 32px ' + SANS, K.textLeise);
         schreib(adr, m, 1262, passend(adr, B - 160, 34, SANS, 700), gold);
         L.fuss();
         return L.canvas;
@@ -2126,7 +2150,7 @@
         (async function () {
             const ergebnisse = await Promise.all(links.map(l => infoLaden(l).then(t => ({ t }), e => ({ fehler: e.message, l }))));
             z.turniere = ergebnisse.filter(e => e.t).map(e => e.t).sort((a, b) => new Date(b.start) - new Date(a.start));
-            z.turniere.forEach(t => { t.team = teamUrl((block._otTeams && block._otTeams.get(t.id)) || cfg.team); });
+            z.turniere.forEach(t => { t.team = teamUrl((block._otTeams && block._otTeams.get(t.id)) || cfg.team || t.nurTeam); });
             const fehler = ergebnisse.filter(e => e.fehler);
             /* Nummern in zeitlicher Reihenfolge: #1 ist das erste Turnier der Serie.
                So lassen sich auch gleich heissende Turniere auseinanderhalten -

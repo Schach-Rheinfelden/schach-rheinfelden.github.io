@@ -21,6 +21,9 @@
    in der naechsten Saison ploetzlich etwas anderes. Ungueltige Angaben
    werden still verworfen. ?turnier=SGM allein (Knoepfe in tournaments.csv)
    fuehrt zur neusten Saison und dort zu unserer Mannschaft.
+
+   Startseite: <div class="lc-start"></div> zeigt unsere laufenden Mannschaften
+   in Kurzform (startTafel); dafuer werden die Bretter nicht geladen.
    =========================================================================== */
 (function () {
     'use strict';
@@ -76,8 +79,8 @@
     /** Dieselbe Paarung, egal wer Weiss oder Heimrecht hatte. */
     const paarung = (r, a, b) => [r.turnier, r.saison, r.liga, r.runde].concat([a, b].sort()).join('|');
 
-    async function laden() {
-        const still = p => holeCSV('data/' + p + '.csv').catch(() => null);
+    async function laden(kurz) {
+        const still = p => kurz && /brett/.test(p) ? null : holeCSV('data/' + p + '.csv').catch(() => null);
         const [s1, s2, b1, b2, ev, info] = await Promise.all(['ssb_spiele', 'bsv_spiele', 'ssb_brett_details', 'bsv_brett_details', 'events', 'info'].map(still));
         if (!s1 && !s2) throw new Error('keine Ligadaten');
         (info || []).forEach(r => {
@@ -233,12 +236,19 @@
     const nurText = () => 'Nur ' + (eigen(z.team) ? 'unsere Teams' : esc(z.team));
     const nurPasst = t => eigen(z.team) ? eigen(t) : t === z.team;
 
+    /** Naechste Begegnung in Worten. Liegt der Termin schon zurueck, fehlt nur noch das Resultat in den Daten. */
+    function naechste(l, team) {
+        const r = l.lauf.get(team).findIndex(x => x && !x.s.gespielt), n = r > 0 ? l.lauf.get(team)[r] : null, t = n && termin(l, team, r);
+        if (!n) return 'Saison beendet';
+        const d = t ? String(t.date).split('.').map(Number) : null, vorbei = d && d.length === 3 && new Date(d[2], d[1] - 1, d[0] + 1) <= new Date();
+        return 'Runde ' + r + (t ? (vorbei ? ' vom ' : ' am ') + datum(t) : '') + ' ' + (n.heim ? 'gegen ' : 'bei ') + n.gegner + (vorbei ? ': Resultat folgt' : '');
+    }
     function kachel({ l, team }) {
-        const e = l.tabelle[l.gespielt].find(x => x.team === team), r = l.lauf.get(team).findIndex(x => x && !x.s.gespielt), n = r > 0 ? l.lauf.get(team)[r] : null, t = n && termin(l, team, r);
+        const e = l.tabelle[l.gespielt].find(x => x.team === team);
         const an = l === L && z.team === team;
         return knopf('mannschaft:' + [l.turnier, l.saison, l.liga, team].join('|'), '<span class="lc-k-oben"><b>' + esc(l.turnier) + '</b><small>' + esc(l.saison) + '</small></span><strong>' + esc(team) + '</strong><small class="lc-k-liga">' + esc(l.liga) + '</small>'
             + '<span class="lc-k-mitte">' + (l.gespielt ? '<em>' + e.rang + '.</em><small>von ' + l.teams.length + '</small><span>' + form(l.lauf.get(team), l.gespielt, 5) + '</span>' : '<small>noch nicht gestartet</small>') + '</span>'
-            + '<small class="lc-k-unten">' + (n ? 'Runde ' + r + (t ? ' am ' + esc(datum(t)) : '') + ' ' + (n.heim ? 'gegen ' : 'bei ') + esc(n.gegner) : 'Saison beendet') + '</small>', 'lc-kachel glass-card' + (an ? ' aktiv' : ''), gedrueckt(an));
+            + '<small class="lc-k-unten">' + esc(naechste(l, team)) + '</small>', 'lc-kachel glass-card' + (an ? ' aktiv' : ''), gedrueckt(an));
     }
     function zeichne() {
         const a = document.activeElement, fokus = a && wurzel.contains(a) ? a.dataset.lc : null, y = window.scrollY;
@@ -474,8 +484,23 @@
         }
     }
 
+    /** Startseite: je Mannschaft eine Zeile, laufende Saisons zuerst; ist alles vorbei, die Schlussstaende. */
+    async function startTafel(el) {
+        try { await laden(true); } catch (e) { el.closest('.start-raster').classList.add('ohne-liga'); return; }
+        const alle = kacheln(), laufend = alle.filter(k => k.l.gespielt < k.l.runden), zeigen = (laufend.length ? laufend : alle).slice(0, 5);
+        if (!zeigen.length) { el.closest('.start-raster').classList.add('ohne-liga'); return; }
+        el.innerHTML = zeigen.map(({ l, team }) => {
+            const e = l.tabelle[l.gespielt].find(x => x.team === team), lf = l.lauf.get(team), letzte = lf.filter(x => x && x.res).pop();
+            return '<a class="lc-s-zeile" href="liga-center.html?' + esc(new URLSearchParams({ turnier: l.turnier, saison: l.saison, liga: l.liga, team })) + '"><span class="lc-s-wer"><i>' + esc(l.turnier) + '</i><b>' + esc(team) + '</b><small>' + esc(l.liga) + '</small></span>'
+                + '<span class="lc-s-rang">' + (l.gespielt ? '<b>' + e.rang + '.</b><small>von ' + l.teams.length + '</small>' : '<small>Start folgt</small>') + '</span><span class="lc-s-form">' + form(lf, l.gespielt, 5) + '</span>'
+                + '<span class="lc-s-info">' + (letzte ? 'Zuletzt <b>' + pkt(letzte.ep) + ':' + pkt(letzte.epG) + '</b> ' + (letzte.heim ? 'gegen ' : 'bei ') + esc(letzte.gegner) + '<br>' : '') + esc(naechste(l, team)) + '</span></a>';
+        }).join('');
+    }
+
     async function start() {
         wurzel = document.getElementById('liga-center');
+        const tafel = !wurzel && document.querySelector('.lc-start');
+        if (tafel && !tafel.dataset.gestartet) { tafel.dataset.gestartet = '1'; startTafel(tafel); }
         if (!wurzel) return;
         const jahr = document.getElementById('current-year'); if (jahr) jahr.textContent = new Date().getFullYear();
         wurzel.innerHTML = '<div class="glass-card lc-leer">Lade Ligadaten …</div>';

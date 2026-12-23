@@ -302,9 +302,9 @@
 
         wurzel.innerHTML =
             '<div class="zr-reiter" role="tablist" aria-label="Ansicht">'
-            + '<button type="button" role="tab" data-zr-ansicht="rennen">🏁 <span>Das </span>Rennen</button>'
-            + '<button type="button" role="tab" data-zr-ansicht="karte">🗺️ <span>Die </span>Karte</button>'
-            + '<button type="button" role="tab" data-zr-ansicht="duell">⚔️ <span>Das </span>Duell</button></div>'
+            + '<button type="button" role="tab" data-zr-ansicht="rennen">🏁 Rennen</button>'
+            + '<button type="button" role="tab" data-zr-ansicht="karte">🗺️ Karte</button>'
+            + '<button type="button" role="tab" data-zr-ansicht="duell">⚔️ Duell</button></div>'
             + '<section data-zr="rennen" class="zr-rennen"></section><section data-zr="karte" class="zr-karte" hidden></section><section data-zr="duell" class="zr-duell" hidden></section>'
             + '<p class="zr-fuss">Grundlage: ' + daten.zeilen.length + ' Saisonbilanzen von ' + alle.length + ' Spielerinnen und Spielern, dieselben Zahlen wie in der <a href="bestenliste.html">Bestenliste</a>. '
             + 'Innerhalb einer Saison laufen die Balken gleichmässig, genau ist der Stand jeweils am Saisonende.</p>';
@@ -564,7 +564,7 @@
             for (let q = lo; q <= hi; q += 10) s += '<line class="' + (q === 50 ? 'zr-halb-linie' : 'zr-gitter') + '" x1="' + l + '" x2="' + (W - r) + '" y1="' + K.Y(q) + '" y2="' + K.Y(q) + '"/><text x="' + (l - 7) + '" y="' + (K.Y(q) + 4) + '" text-anchor="end">' + q + (eng() ? '' : ' %') + '</text>';
             [5, 10, 20, 40, 60, 80, 100, 125, 150, 200, 250].filter(g => g >= z.ab && g <= gMax * 1.03 && !(eng() && [60, 80, 125].includes(g))).forEach(g => { s += '<line class="zr-gitter" x1="' + K.X(g) + '" x2="' + K.X(g) + '" y1="' + o + '" y2="' + (H - u) + '"/><text x="' + K.X(g) + '" y="' + (H - u + 18) + '" text-anchor="middle">' + g + '</text>'; });
             s += '<text class="zr-achse" x="' + (W - r) + '" y="' + (H - 5) + '" text-anchor="end">Partien →</text><text class="zr-achse" x="' + l + '" y="12">↑ Erfolgsquote</text>'
-                + '<text class="zr-ecktext a" x="' + (l + 12) + '" y="' + (o + 24) + '">Geheimtipps</text><text class="zr-ecktext a" x="' + (W - r - 12) + '" y="' + (o + 24) + '" text-anchor="end">Punktegaranten</text><text class="zr-ecktext b" x="' + (W - r - 12) + '" y="' + (H - u - 14) + '" text-anchor="end">Dauerbrenner</text>';
+                + '<text class="zr-ecktext a" x="' + (l + 12) + '" y="' + (o + 24) + '">Selten, aber stark</text><text class="zr-ecktext a" x="' + (W - r - 12) + '" y="' + (o + 24) + '" text-anchor="end">Oft und stark</text><text class="zr-ecktext b" x="' + (W - r - 12) + '" y="' + (H - u - 14) + '" text-anchor="end">Oft dabei</text>';
             const namen = wer.slice().sort((a, b) => a.person.name.localeCompare(b.person.name, 'de'));
             teil('karte').innerHTML = '<div class="zr-filter">' + wahl('Mannschaft', 'team', teams, z.team) + wahl('Wettbewerb', 'liga', ligen, z.liga)
                 + '<label class="zr-wahl"><span>Zeige</span><select data-zr-ab>' + AB.map(a => '<option value="' + a + '"' + (a === z.ab ? ' selected' : '') + '>ab ' + a + ' Partien</option>').join('') + '</select></label>'
@@ -800,8 +800,9 @@
         function waehleSpieler(feld, herkunft) {
             const bleibt = nachId.get(feld === 'a' ? z.b : z.a), jetzt = feld === 'a' ? z.a : z.b;
             const liste = gegnerFuer(bleibt, alle, n);
-            const zeile = e => '<button type="button" class="zr-kandidat' + (e.r.id === jetzt ? ' aktiv' : '') + '" style="--s:' + e.stark.toFixed(2) + '" data-id="' + esc(e.r.id) + '">'
-                + B.avatarHTML(e.r.person, 40).replace('/w_800,c_limit,', '/w_160,c_limit,') + '<span><b>' + esc(e.r.person.anzeige) + '</b><small>' + esc(e.gruende.slice(0, 2).join(' · ')) + '</small></span>'
+            // Vorschlaege "Vorname Nachname", in der Liste von A bis Z "Nachname, Vorname" - danach ist sie sortiert
+            const zeile = (e, name) => '<button type="button" class="zr-kandidat' + (e.r.id === jetzt ? ' aktiv' : '') + '" style="--s:' + e.stark.toFixed(2) + '" data-id="' + esc(e.r.id) + '">'
+                + B.avatarHTML(e.r.person, 40).replace('/w_800,c_limit,', '/w_160,c_limit,') + '<span><b>' + esc(name) + '</b><small>' + esc(e.gruende.slice(0, 2).join(' · ')) + '</small></span>'
                 + '<em>' + B.punkteText(e.r.p[n]) + '<small>aus ' + e.r.g[n] + '</small></em></button>';
             const f = document.createElement('div');
             f.className = 'modal zr-wahlfenster';
@@ -810,8 +811,8 @@
                 + '<div class="zr-wahl-kopf">' + B.avatarHTML(bleibt.person, 52) + '<div><small>Wer tritt an gegen</small><h2>' + esc(bleibt.person.anzeige) + '?</h2></div></div>'
                 + '<input type="search" placeholder="Name suchen …" aria-label="Name suchen" autocomplete="off">'
                 + '<p class="zr-legende"><i></i> Je kräftiger der Hintergrund, desto spannender das Duell.</p>'
-                + '<div class="zr-kandidaten"><h3 data-kopf="top">Spannende Gegner</h3><div data-teil="top">' + liste.slice(0, 8).map(zeile).join('') + '</div>'
-                + '<h3 data-kopf="alle">Alle von A bis Z</h3><div data-teil="alle">' + liste.slice().sort((x, y) => x.r.person.name.localeCompare(y.r.person.name, 'de')).map(zeile).join('') + '</div>'
+                + '<div class="zr-kandidaten"><h3 data-kopf="top">Spannende Gegner</h3><div data-teil="top">' + liste.slice(0, 8).map(e => zeile(e, e.r.person.anzeige)).join('') + '</div>'
+                + '<h3 data-kopf="alle">Alle von A bis Z</h3><div data-teil="alle">' + liste.slice().sort((x, y) => x.r.person.name.localeCompare(y.r.person.name, 'de')).map(e => zeile(e, e.r.person.name)).join('') + '</div>'
                 + '<p class="zr-still" data-nichts hidden>Niemand mit diesem Namen.</p></div></div>';
             document.body.appendChild(f);
             document.body.style.overflow = 'hidden';
@@ -881,7 +882,7 @@
             c.fillStyle = st; c.fillRect(0, 0, br, 8);
             const schreib = (t, x, y, schrift, farbeT, wo) => { c.font = schrift; c.fillStyle = farbeT; c.textAlign = wo || 'center'; c.fillText(t, x, y); };
             const passend = (t, max, gr, fam) => { do { c.font = '700 ' + gr + 'px ' + fam; if (c.measureText(t).width <= max) break; gr -= 2; } while (gr > 26); return c.font; };
-            schreib('VEREINS-ZEITREISE · DAS DUELL', mitte, 84, '700 26px Outfit, sans-serif', K.textLeise);
+            schreib('VEREINS-ZEITREISE · DUELL', mitte, 84, '700 26px Outfit, sans-serif', K.textLeise);
             const SERIF = '"Playfair Display", serif', gr = 230;
             [[D.a, ba, rd + 170, FA], [D.b, bb, br - rd - 170, FB]].forEach(([e, bild, x, f]) => {
                 const y = 240;

@@ -347,6 +347,7 @@
             + '<input type="range" min="1" max="' + n + '" step="0.01" data-zr="regler" aria-label="Saison wählen">'
             + '<div class="zr-marken" aria-hidden="true">' + marken() + '</div></div>'
             + '<button type="button" class="zr-tempo" data-zr-knopf="tempo" title="Tempo ändern"></button></div>'
+            + (mitStreifen && z.fenster ? '<p class="zr-spanne" data-zr="spanne"></p>' : '')
             + (mitStreifen ? '<p class="zr-regent-text">Der farbige Streifen zeigt, wer an der Spitze stand. Tippe ihn an, um hinzuspringen.</p>' : '') + '</div>';
         const UNTEN = '<div class="zr-unten"><div class="zr-chronik glass-card" data-zr="chronik" aria-live="off"></div><div class="zr-folge glass-card" data-zr="folge"></div></div>';
         /** Rennen oder Karte neu aufbauen, je nachdem was offen ist. */
@@ -360,7 +361,7 @@
             teil('rennen').innerHTML =
                 '<div class="zr-werte" role="group" aria-label="Worum geht das Rennen?">' + Object.keys(WERTE).map(w => '<button type="button" class="ot-pille' + (z.wert === w ? ' aktiv' : '') + '" data-zr-wert="' + w + '" aria-pressed="' + (z.wert === w) + '">' + WERTE[w].text + '</button>').join('')
                 + '</div><div class="zr-filter">'
-                + '<div class="zr-schalter" role="group" aria-label="Zeitfenster"><button type="button" data-zr-fenster="0" class="' + (z.fenster ? '' : 'aktiv') + '" aria-pressed="' + !z.fenster + '">Ewig</button><button type="button" data-zr-fenster="1" class="' + (z.fenster ? 'aktiv' : '') + '" aria-pressed="' + z.fenster + '">Letzte ' + FENSTER + ' Saisons</button></div>'
+                + '<div class="zr-schalter" role="group" aria-label="Zeitfenster"><button type="button" data-zr-fenster="0" class="' + (z.fenster ? '' : 'aktiv') + '" aria-pressed="' + !z.fenster + '">Ewig</button><button type="button" data-zr-fenster="1" class="' + (z.fenster ? 'aktiv' : '') + '" aria-pressed="' + z.fenster + '" title="Zu jedem Zeitpunkt zählen nur die ' + FENSTER + ' Saisons davor">Jeweils letzte ' + FENSTER + ' Saisons</button></div>'
                 + wahl('Mannschaft', 'team', teams, z.team) + wahl('Wettbewerb', 'liga', ligen, z.liga)
                 + '<label class="zr-wahl"><span>Zeige</span><select data-zr-top>' + ANZAHL.map(a => '<option value="' + a + '"' + (a === z.top ? ' selected' : '') + '>Top ' + a + '</option>').join('')
                 + '<option value="0"' + (z.top ? '' : ' selected') + '>Alle</option></select></label></div>'
@@ -395,7 +396,11 @@
             t.setAttribute('aria-label', 'Tempo ' + t.textContent + ', ändern');
             r.value = Math.max(1, z.t);
             r.style.setProperty('--fuell', ((Math.max(1, z.t) - 1) / (n - 1) * 100) + '%');
-            const k = Math.max(1, Math.ceil(z.t - 1e-6));
+            const k = Math.max(1, Math.ceil(z.t - 1e-6)), rollt = z.ansicht === 'rennen' && z.fenster;
+            // Gleitendes Fenster: Gold ist nur, was gerade zaehlt. Es wandert beim Abspielen mit.
+            r.style.setProperty('--ab', (rollt ? Math.max(0, (z.t - FENSTER - 1) / (n - 1) * 100) : 0) + '%');
+            const sp = teil('spanne');
+            if (rollt && sp) { const von = Math.max(1, k - FENSTER + 1), neu = 'Gezählt wird gerade <b>' + etikett(von) + (von < k ? ' bis ' + etikett(k) : '') + '</b>. Das Fenster wandert beim Abspielen mit.'; if (sp.innerHTML !== neu) sp.innerHTML = neu; }
             r.setAttribute('aria-valuetext', 'Saison ' + etikett(k));
         }
         /** Ein Bild des Rennens. dt = 0: sofort hinstellen, ohne Gleiten. */

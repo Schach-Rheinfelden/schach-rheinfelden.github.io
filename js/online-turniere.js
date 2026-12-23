@@ -998,8 +998,8 @@
         return { serien: !i.noStreak, berserk: i.berserkable === true, gewertet: typeof i.rated === 'boolean' ? i.rated : null, variante: VARIANTEN[v] || '', bedingungen: b };
     }
 
-    /** Anleitung zum Aufklappen. Offen, solange in der Serie noch nichts gespielt ist. */
-    function anleitung(t, offen) {
+    /** Anleitung zum Aufklappen, anfangs zu. */
+    function anleitung(t) {
         const link = (url, text) => ' <a href="' + esc(url) + '" target="_blank" rel="noopener">' + text + ' ↗</a>';
         const schritte = [['Konto auf Lichess', 'Kostenlos und ohne Werbung.' + link('https://lichess.org/signup', 'Konto erstellen')]];
         if (t.team) schritte.push(['Dem Team beitreten', 'Mitspielen können nur Mitglieder.' + link(t.team, 'Zum Team')]);
@@ -1023,7 +1023,7 @@
             r.gewertet === true ? 'Die Partien zählen für dein Lichess-Rating.' : r.gewertet === false ? 'Dein Lichess-Rating bleibt unverändert.' : '',
             r.bedingungen.length ? '<b>Voraussetzung:</b> ' + esc(r.bedingungen.join(', ')) + '.' : ''
         ];
-        return '<details class="ot-anleitung"' + (offen ? ' open' : '') + '><summary>Zum ersten Mal dabei? So geht’s</summary>'
+        return '<details class="ot-anleitung"><summary>Zum ersten Mal dabei? So geht’s</summary>'
             + '<ol class="ot-schritte">' + schritte.map(([k, x]) => '<li><b>' + k + '</b><span>' + x + '</span></li>').join('') + '</ol>'
             + '<div class="ot-regeln"><b>' + (t.typ === 'swiss' ? 'So läuft ein Swiss-Turnier' : 'So läuft eine Arena') + '</b><ul>' + regeln.concat(dazu).filter(Boolean).map(x => '<li>' + x + '</li>').join('') + '</ul></div></details>';
     }
@@ -1274,7 +1274,7 @@
        COUNTDOWN / LIVE
        ═══════════════════════════════════════════════════════════════════ */
 
-    function zeichneVorschau(ziel, turniere, zeigeOhne, neuling) {
+    function zeichneVorschau(ziel, turniere, zeigeOhne) {
         // Wer sich anmeldet, soll vorher wissen, ob es um Punkte fuer die Gesamtwertung geht.
         const ohne = t => zeigeOhne && t.weitere ? ' <small class="ot-leise">· ohne Gesamtwertung</small>' : '';
         const laufend = turniere.filter(t => t.status === 'laeuft');
@@ -1292,7 +1292,7 @@
                 + '<div class="ot-uhr" role="timer" aria-live="off">' + ['tage', 'std', 'min', 'sek'].map(e => '<div class="ot-uhr-feld"><b data-ot-uhr="' + e + '">–</b><span>'
                     + { tage: 'Tage', std: 'Std', min: 'Min', sek: 'Sek' }[e] + '</span></div>').join('') + '</div>'
                 + teamHinweis(n, 'mittig')
-                + '<a class="btn btn-primary ot-countdown-knopf" href="' + esc(n.url) + '" target="_blank" rel="noopener">Zum Turnier auf Lichess ↗</a>' + einladungAktionen(n) + anleitung(n, neuling) + '</div>';
+                + '<a class="btn btn-primary ot-countdown-knopf" href="' + esc(n.url) + '" target="_blank" rel="noopener">Zum Turnier auf Lichess ↗</a>' + einladungAktionen(n) + anleitung(n) + '</div>';
         }
         ziel.innerHTML = html;
         const box = ziel.querySelector('.ot-countdown');
@@ -2159,7 +2159,7 @@
                So lassen sich auch gleich heissende Turniere auseinanderhalten -
                etwa zwei "Stuendliche Bullet-Arenen". */
             serie().slice().sort((a, b) => new Date(a.start) - new Date(b.start)).forEach((t, i) => { t.nr = i + 1; });
-            zeichneVorschau(el.vorschau, z.turniere, !einzel && cfg.wertung, !z.turniere.some(t => t.status === 'fertig'));
+            zeichneVorschau(el.vorschau, z.turniere, !einzel && cfg.wertung);
             const ts = sichtbar();
             // Mit einem beendeten Turnier gibt es schon eine Gesamtwertung.
             if (einzel) { z.bereich = 'turnier'; z.aktiv = z.turniere[0] ? z.turniere[0].uid : null; }

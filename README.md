@@ -516,6 +516,7 @@ Das **Liga-Center** (`liga-center.html`) hat drei Ansichten: **Tabelle** (Stand 
 
 * Oben stehen unsere Mannschaften der neusten Saison jedes Wettbewerbs. Was „unser“ ist, steht in `info.csv` unter `ligacenter.eigeneTeams` (Namensteile, mit Komma getrennt).
 * Datum und Ort kommender Runden stammen aus `events.csv`: Kategorie `SGM, Rhy 1`, Titel mit `R4`. Fehlt der Termin, fehlt nur das Datum.
+* Bei den Brettern markiert eine Zahl besondere Resultate: grün ein **Sieg** gegen mindestens 100 Elo mehr, orange ein **Remis** gegen mindestens 200 Elo mehr (der Pfeil zeigt, wem es gelang). Berechnet aus den Elo-Zahlen der Partie; Grenzen oben in `liga-center.js` (`UEBER_SIEG`, `UEBER_REMIS`).
 * Eine neue Saison erscheint von selbst, sobald ihre Zeilen in den CSV-Dateien stehen.
 
 ### Mannschaftsergebnisse: `ssb_spiele.csv` / `bsv_spiele.csv`

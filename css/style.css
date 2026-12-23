@@ -6842,7 +6842,7 @@ body.light-theme #liga-center, body.light-theme #lc-fenster { --lc-s: #047857; -
 /* Tabelle */
 .lc-zwei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.1rem; align-items: start; margin-bottom: 1.1rem; }
 .lc-karte { padding: 1.2rem; min-width: 0; } .lc-karte-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.9rem; } .lc-karte-kopf h3 { margin: 0; font-size: 1.15rem; } .lc-karte-kopf small { color: var(--text-secondary); }
-.lc-breit { overflow-x: auto; } .lc-hinweis { margin: 0.7rem 0 0; font-size: 0.82rem; color: var(--text-secondary); }
+.lc-abstand { margin-top: 1rem; } .lc-breit { overflow-x: auto; } .lc-hinweis { margin: 0.7rem 0 0; font-size: 0.82rem; color: var(--text-secondary); }
 .lc-tabelle { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .lc-tabelle th { padding: 0 0.4rem 0.6rem; text-align: center; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); } .lc-tabelle th:nth-child(2) { text-align: left; }
 .lc-tabelle td { height: 46px; padding: 0 0.4rem; text-align: center; border-top: 1px solid var(--glass-border); } .lc-tabelle td:nth-child(2) { text-align: left; }

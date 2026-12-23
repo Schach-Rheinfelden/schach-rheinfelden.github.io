@@ -6723,7 +6723,7 @@ body.light-theme .zr-kandidat, body.light-theme .zr-gegner-pille { border-color:
 .zr-kartenlegende { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 1.3rem; margin: 0.8rem 0 0; font-size: 0.82rem; color: var(--text-secondary); } .zr-kartenlegende span { display: inline-flex; align-items: center; gap: 0.45rem; }
 .zr-kartenlegende i { width: 12px; height: 12px; border-radius: 50%; } .zr-kartenlegende .a { background: var(--zr-a); } .zr-kartenlegende .b { background: var(--zr-b); } .zr-kartenlegende .hohl { border: 2px solid var(--text-secondary); }
 .zr-pult.ohne .zr-pult-oben { align-items: center; } .zr-pult.ohne .zr-tempo { margin-top: 0; } .zr-pult.ohne .zr-zeit { padding-top: 0.4rem; }
-@media (max-width: 560px) { .zr-reiter button { white-space: nowrap; } .zr-reiter button span { display: none; } .zr-karte-buehne { padding: 0.6rem 0.5rem; } .zr-wahl select[data-zr="finde"] { max-width: 11rem; } .zr-kartenbild text { font-size: 11px; } }
+@media (max-width: 560px) { .zr-reiter button { white-space: nowrap; } .zr-karte-buehne { padding: 0.6rem 0.5rem; } .zr-wahl select[data-zr="finde"] { max-width: 11rem; } .zr-kartenbild text { font-size: 11px; } }
 
 /* Verweis auf der Bestenliste: links die Einladung, rechts ein echtes Mini-Rennen */
 .zr-verweis { position: relative; display: flex; align-items: center; gap: 1.5rem; margin-bottom: 1.8rem; padding: 1.2rem 1.5rem; border: 1px solid rgba(212, 175, 55, .45); border-radius: 18px; overflow: hidden;

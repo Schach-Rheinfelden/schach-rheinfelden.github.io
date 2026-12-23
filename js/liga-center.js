@@ -373,11 +373,14 @@
         const satz = esc((links ? h : g).name + (remis ? ': Remis' : ': Sieg') + ' gegen ' + plus + ' Elo mehr');
         return '<small class="ueber' + (remis ? ' remis' : '') + '" title="' + satz + '">' + (remis && links ? '◂ ' : '') + '+' + plus + (remis && !links ? ' ▸' : '') + '</small>';
     }
+    /** Kein Name in den Daten. Wirklich leer war das Brett nur bei einer kampflosen Niederlage; sonst wurde
+        gespielt, aber der SSB liefert den Namen nicht (vor allem in aelteren Saisons, bei Ausgetretenen). */
+    const ohneName = (leer, text) => leer ? '<span class="lc-niemand">' + text + '</span>' : '<span class="lc-niemand" title="Der Verband liefert zu diesem Brett keinen Namen">ohne Angabe</span>';
     function brettListe(s) {
-        const wer = (p, team) => farbe(p.farbe) + '<span class="lc-wer">' + (p.name ? knopf('spieler:' + team + '|' + p.name, esc(p.name), 'lc-name') : '<span class="lc-niemand">nicht besetzt</span>') + '<small>' + (p.elo || '–') + '</small></span>';
+        const wer = (p, team, kampflos) => farbe(p.farbe) + '<span class="lc-wer">' + (p.name ? knopf('spieler:' + team + '|' + p.name, esc(p.name), 'lc-name') : ohneName(kampflos && p.p === 0, 'nicht besetzt')) + '<small>' + (p.elo || '–') + '</small></span>';
         return '<div class="lc-bretter">' + s.bretter.map(b => {
             const h = b.heim, g = b.gast;
-            return '<div class="lc-brett' + (h.p > g.p ? ' heim' : h.p < g.p ? ' gast' : '') + '"><span class="nr">' + b.nr + '</span><span class="h">' + wer(h, s.heim) + '</span><span class="erg">' + (h.p === null ? '–' : pkt(h.p) + ':' + pkt(g.p)) + (b.kampflos ? '<small>kampflos</small>' : ueberraschung(h, g)) + '</span><span class="g">' + wer(g, s.gast) + '</span></div>';
+            return '<div class="lc-brett' + (h.p > g.p ? ' heim' : h.p < g.p ? ' gast' : '') + '"><span class="nr">' + b.nr + '</span><span class="h">' + wer(h, s.heim, b.kampflos) + '</span><span class="erg">' + (h.p === null ? '–' : pkt(h.p) + ':' + pkt(g.p)) + (b.kampflos ? '<small>kampflos</small>' : ueberraschung(h, g)) + '</span><span class="g">' + wer(g, s.gast, b.kampflos) + '</span></div>';
         }).join('') + '</div>';
     }
 
@@ -435,7 +438,7 @@
         f.innerHTML = '<div class="modal-overlay" data-lc="zu"></div><div class="modal-content glass-card">' + knopf('zu', '&times;', 'close-btn', ' aria-label="Schliessen"')
             + '<div class="lc-f-kopf"><h2 id="lc-f-titel">' + esc(e.name) + '</h2><p><b class="' + (eigen(e.team) ? 'eigen' : '') + '">' + esc(e.team) + '</b> · ' + esc(z.turnier + ' ' + z.saison) + (e.elo ? ' · Wertung ' + e.elo : '') + '</p></div>'
             + '<div class="lc-f-zahlen">' + zahlK(pkt(e.punkte), 'aus ' + e.partien + (e.partien === 1 ? ' Partie' : ' Partien')) + zahlK(Math.round(e.quote) + ' %', 'Quote') + zahlK(schnitt || '–', 'Ø Wertung der Gegner') + zahlK(mit('w'), 'mit Weiss') + zahlK(mit('s'), 'mit Schwarz') + '</div>' + kurve(e)
-            + '<div class="lc-f-liste">' + e.spiele.map(s => '<div>' + knopf('begegnung:' + s.runde + '|' + s.s.heim, 'Runde ' + s.runde + '<small>Brett ' + s.brett + '</small>', 'lc-f-runde', ' title="Begegnung öffnen"') + farbe(s.farbe) + '<span class="geg">' + (s.gegner ? knopf('spieler:' + s.gegnerteam + '|' + s.gegner, esc(s.gegner), 'lc-name') : '<span class="lc-niemand">kein Gegner</span>') + '<small>' + esc(s.gegnerteam) + (s.kampflos ? ' · kampflos' : '') + '</small></span>'
+            + '<div class="lc-f-liste">' + e.spiele.map(s => '<div>' + knopf('begegnung:' + s.runde + '|' + s.s.heim, 'Runde ' + s.runde + '<small>Brett ' + s.brett + '</small>', 'lc-f-runde', ' title="Begegnung öffnen"') + farbe(s.farbe) + '<span class="geg">' + (s.gegner ? knopf('spieler:' + s.gegnerteam + '|' + s.gegner, esc(s.gegner), 'lc-name') : ohneName(s.kampflos && s.p === 1, 'kein Gegner')) + '<small>' + esc(s.gegnerteam) + (s.kampflos ? ' · kampflos' : '') + '</small></span>'
                 + '<span class="elo">' + (s.elo || '–') + (s.elo && s.ich ? '<small>' + (s.elo >= s.ich ? '+' : '−') + Math.abs(s.elo - s.ich) + '</small>' : '') + '</span><i class="lc-form ' + note(s.p) + '">' + pkt(s.p) + '</i></div>').join('') + '</div>'
             + '<div class="lc-f-fuss">' + knopf('link', LINK + '<span>Link kopieren</span>', 'ot-knopf') + '<span data-teil="bl"></span></div></div>';
         f.querySelector('.close-btn').focus({ preventScroll: true });

@@ -1053,8 +1053,11 @@
         const o = ortszeit(t.start);
         const text = '♟️ ' + t.name + '\n' + o.wochentag + ', ' + o.tag + ' ' + o.jahr + ', ' + o.zeit + ' Uhr\n' + artText(t)
             + '\nOnline auf Lichess, ' + (t.team || t.typ === 'swiss' ? 'mit kostenlosem Konto.' : 'ein kostenloses Konto genügt.') + (t.team ? '\nZuerst dem Team beitreten: ' + t.team : t.typ === 'swiss' ? '\nZuerst dem Team des Turniers beitreten.' : '') + '\nSpiel mit!';
-        if (navigator.share) { window.shareContent(t.name, text, seite); return; }
         const s = knopf.querySelector('span'), alles = text + '\n' + seite;
+        // Link IM Text: Bekommt eine App Text und Link getrennt, uebernehmen viele nur den Link.
+        if (navigator.share && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+            try { await navigator.share({ text: alles }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+        }
         try { await navigator.clipboard.writeText(alles); } catch (e) { window.prompt('Einladung kopieren:', alles); return; }
         s.textContent = 'Text kopiert ✓';
         clearTimeout(knopf._ot); knopf._ot = setTimeout(() => { s.textContent = 'Einladung teilen'; }, 1800);

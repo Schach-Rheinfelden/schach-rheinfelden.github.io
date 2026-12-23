@@ -896,7 +896,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=21"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=22"></script>
 ```
 
 ### Was Besucher sehen
@@ -910,7 +910,7 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 
 ### Einladung und Rückblick
 
-* **Vor dem Turnier** stehen im Countdown drei Knöpfe: **In den Kalender** (Datei mit Beginn, Dauer und Link), **Einladung teilen** (fertiger Text samt Link auf unsere Seite) und **Einladungsbild** (mit dem Serienbild aus der Spalte `bild`). Darunter *„Zum ersten Mal dabei? So geht's"* mit den Schritten für Neulinge und den Regeln – aufgeklappt, solange in der Serie noch nichts gespielt ist. Dauer, Siegesserien, Berserk, Wertung, Variante und Teilnahmebedingungen kommen aus den Einstellungen des Turniers auf Lichess.
+* **Vor dem Turnier** stehen im Countdown drei Knöpfe: **In den Kalender** (Datei mit Beginn, Dauer und Link), **Einladung teilen** (fertiger Text samt Link auf unsere Seite) und **Einladungsbild** (mit dem Serienbild aus der Spalte `bild`). Darunter *„Zum ersten Mal dabei? So geht's"* mit den Schritten für Neulinge und den Regeln – anfangs zugeklappt. Dauer, Siegesserien, Berserk, Wertung, Variante und Teilnahmebedingungen kommen aus den Einstellungen des Turniers auf Lichess.
 * **Nach dem Turnier** beginnt der Reiter *Rückblick & Rangliste* mit dem **Podest** (als Bild teilbar) und den **Höhepunkten**: grösste Überraschung (ab 50 Elo), schnellstes Matt, längste Partie, längste Siegesserie (ab 3), grösste Leistung über dem eigenen Rating (ab 50, mindestens 3 Partien), am fleissigsten (nur Arena), beliebteste Eröffnung. Alles aus den Partien gerechnet; was es nicht gab, fehlt.
 
 ### Gesamtwertung

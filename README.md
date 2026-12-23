@@ -38,6 +38,7 @@ Dieses Handbuch erklärt die Architektur der Website sowie alle Formatierungen, 
 21. [Online-Turniere auf Lichess (`online-turniere.csv`)](#21-online-turniere-auf-lichess-online-turnierecsv)
 22. [Live-Event von Lichess (`liveevent.link` in `info.csv`)](#22-live-event-von-lichess-liveeventlink-in-infocsv)
 23. [Taktik-Training (Taktik-Leiter, Taktik-Sprint, Bestenliste)](#23-taktik-training-taktik-leiter-taktik-sprint-bestenliste)
+24. [Vereins-Zeitreise (`js/zeitreise.js`)](#24-vereins-zeitreise-jszeitreisejs)
 
 ---
 
@@ -511,7 +512,11 @@ Das Formular ist durch ein unsichtbares Honeypot-Feld und eine Zeitprüfung gege
 
 ## 17. Liga-Center & Ergebnisdaten
 
-Das **Liga-Center** (`liga-center.html`) zeigt Tabellen, Rundenergebnisse und Spieler-Formkurven. Es speist sich aus vier Dateien – zwei für die Schweiz (SSB), zwei für Deutschland (BSV).
+Das **Liga-Center** (`liga-center.html`) hat drei Ansichten: **Tabelle** (Stand nach jeder Runde, abspielbar, Verlauf und Kreuztabelle), **Runden** (Begegnungen mit Brettern) und **Spieler** (Rangliste mit Spielerfenster). Es speist sich aus vier Dateien – zwei für die Schweiz (SSB), zwei für Deutschland (BSV).
+
+* Oben stehen unsere Mannschaften der neusten Saison jedes Wettbewerbs. Was „unser“ ist, steht in `info.csv` unter `ligacenter.eigeneTeams` (Namensteile, mit Komma getrennt).
+* Datum und Ort kommender Runden stammen aus `events.csv`: Kategorie `SGM, Rhy 1`, Titel mit `R4`. Fehlt der Termin, fehlt nur das Datum.
+* Eine neue Saison erscheint von selbst, sobald ihre Zeilen in den CSV-Dateien stehen.
 
 ### Mannschaftsergebnisse: `ssb_spiele.csv` / `bsv_spiele.csv`
 ```csv
@@ -534,7 +539,18 @@ Turnier;Saison;Liga;Runde;Brett;Team_Weiss;Weiss;Elo_Weiss;Team_Schwarz;Schwarz;
 * `Team_Schwarz` / `Schwarz` / `Elo_Schwarz` – dasselbe für Schwarz.
 * `Ergebnis` – Ausgang der Partie (z. B. `1 - 1`, `2 - 0`, `0 - 2`).
 
-> Der Aufruf `liga-center.html?turnier=SMM` öffnet das Liga-Center direkt beim gewünschten Wettbewerb – so sind die Knöpfe in `tournaments.csv` verlinkt.
+### Links auf eine bestimmte Ansicht
+
+Alles Eingestellte steht in der Adresszeile: Neu laden behält die Ansicht, „Link kopieren“ verschickt sie. Ungültige Angaben werden ignoriert.
+
+| Parameter | Bedeutung |
+|---|---|
+| `turnier`, `saison`, `liga` | Welche Liga; `?turnier=SMM` allein führt zur neusten Saison und unserer Mannschaft (so sind die Knöpfe in `tournaments.csv` verlinkt) |
+| `ansicht` | `runden` oder `spieler`; ohne = Tabelle |
+| `stand`, `team`, `bild=kreuz` | Tabelle nach Runde …, hervorgehobene Mannschaft, Kreuztabelle; ohne `stand` immer der aktuelle Stand |
+| `runde`, `spiel` | Runde (oder `alle`) und Heimteam der aufgeklappten Begegnung |
+| `sort`, `suche`, `nur=1` | Spielerliste sortieren (`quote`, `partien`, `elo`), durchsuchen, nur unsere |
+| `spieler`, `spielerteam` | Spielerfenster offen |
 
 ---
 
@@ -1013,3 +1029,45 @@ Bis dahin läuft das Spiel ohne Bestenliste (nur mit der Bestleistung im Browser
 **Schutz vor Schummeln** (ganz verhindern lässt es sich ohne eigenen Server nicht): Jedes Spiel holt eine einmalige Startmarke; die Zeit seit dem Start muss zu den Punkten passen; die Kennungen der gelösten Rätsel werden mitgeschickt und geprüft; Namen laufen durch einen Wortfilter (`VERBOTEN` in `Taktik.gs`, erweiterbar); höchstens 30 Einträge pro Minute. **Aufräumen:** Die Zeile im Blatt „taktik-bestenliste“ löschen und das Blatt wie gewohnt hochladen (oder `taktikVeroeffentlichen` ausführen) – nach rund einer Minute ist der Eintrag von der Website verschwunden.
 
 **Schachregeln:** `js/chess.min.js` (chess.js 1.4.0, BSD-Lizenz, Lizenztext in `rest/chess.js-LICENSE.txt`). Wird nur auf den Taktik-Seiten geladen.
+
+---
+
+## 24. Vereins-Zeitreise (`js/zeitreise.js`)
+
+Interaktive Statistikseite zur ewigen Bestenliste mit eigener Datei `zeitreise.html`, verlinkt oben auf der Bestenliste. Die Zeile `zeitreise` in `pages.csv` hat zwei Aufgaben: Mit `showInMenu` = `ja` (z. B. `kategorieSortierung` 38) erscheint die Seite im Menü, und alte Links `index.html?page=zeitreise…` leiten weiter.
+
+**Keine eigene Pflege, keine eigene Rechnung.** Laden, Namensvergleich, Bilanz, Serien und Saisonbezeichnung kommen aus `js/bestenliste.js` (`window.BestenlisteDaten`). Darum bindet `zeitreise.html` beide Dateien ein. Eine neue Version von `bestenliste.js` muss in `bestenliste.html` **und** `zeitreise.html` stehen.
+
+**Verweis auf der Bestenliste:** Das Mini-Rennen im goldenen Kasten zeigt die echten ersten drei jeder Saison, der Satz daneben den aktuellen Vorsprung (`verweisBeleben_`). Es läuft zweimal und bleibt dann stehen.
+
+### Das Rennen
+* ▶ spielt alle Saisons ab, das Tempo ist wählbar (½×, 1×, 2×, 4×). Mit Regler oder Pfeiltasten springt man in jede Saison.
+* **Wertung:** Punkte, Siege, Partien oder Erfolgsquote (ab 20 Partien, bei „Letzte 5 Saisons“ ab 10). Gleichstand wird wie in der Bestenliste entschieden.
+* **Ewig / Letzte 5 Saisons**, dazu Filter nach Mannschaft und Wettbewerb.
+* **Zeige:** Top 5, 10, 12, 20, 30, 50 oder alle. Bei vielen werden die Balken schmaler, das Pult mit ▶ bleibt beim Scrollen sichtbar.
+* **Neue Nummer 1:** Bei einem Führungswechsel bremst das Rennen kurz ab und blendet den Namen gross ein.
+* **Farbiger Streifen:** wer an den Saisonenden vorne stand. Antippen springt zum Beginn dieser Führung.
+* **Verfolgen:** Balken antippen. Die Person bleibt golden im Bild, auch weiter hinten, mit ihrem echten Rang.
+* **Chronik:** Führungswechsel, Punktbeste, grösster Aufstieg (in die ersten 12) und Neulinge der Saison.
+* Innerhalb einer Saison laufen die Balken gleichmässig, weil die Daten keine Spieltage enthalten. Genau ist der Stand am Saisonende.
+
+### Die Karte
+* Jeder Punkt ist eine Person: nach rechts mehr Partien, nach oben bessere Erfolgsquote. Gold ab 50 %, blau darunter, hohl: spielt in der gezeigten Saison nicht.
+* ▶ lässt die Punkte durch die Saisons wandern. Regler, Tempo, Filter und verfolgte Person teilt sie sich mit dem Rennen.
+* **Antippen oder „Finde“:** Die Person wird hervorgehoben und zieht ihre Spur durch die Jahre.
+* **Zeige:** ab 5, 10, 20 (Standard) oder 40 Partien. Die Partien-Achse ist gestaucht (Wurzel), weil die meisten zwischen 10 und 60 Partien liegen. Namen erscheinen, wo Platz ist.
+
+### Das Duell
+* Zwei Personen, immer über die ganze Laufbahn. Die grosse Zahl zählt gewonnene Kennzahlen: Punkte, Quote, Siege, Siege in Folge, ungeschlagen in Folge und stärkste Saison. Partien und Saisons werden nur gezeigt.
+* **Verlauf nach Saisons** zeigt, wer wann vorne lag. **Nach Partien** vergleicht bei gleich vielen Partien.
+* **Gegner wählen:** „Wechseln“ öffnet eine Liste, in der jede Zeile im Duell-Stil leuchtet, je spannender, desto kräftiger. Berechnet aus Punkteabstand (45 %), Führungswechseln (30 %), gemeinsamen Mannschaften (15 %) und gemeinsamen Saisons (10 %); wer deutlich weniger gespielt hat als der andere, zählt anteilig weniger (`spannung`). Der Grund steht jeweils dabei.
+* **Spannend für …:** die vier besten Gegner der zuletzt gewählten Person.
+* **Als Bild teilen:** zeichnet das Duell mit demselben Werkzeug wie die Spielerkarte (`bildwerkzeug` in `shared.js`), in den Farben des eingestellten Designs.
+* **Aktuell Kopf an Kopf:** heutige Mitglieder ab 20 Partien, die in den letzten zwei Saisons spielten und höchstens 2 Punkte auseinanderliegen.
+* **Ewige Rivalen:** die Paare mit den meisten Führungswechseln (ab 40 Partien). Beide Listen berechnet die Seite bei jedem Laden aus den Daten.
+
+### Laufbahn
+„Laufbahn ansehen“ öffnet das Spielerfenster der Bestenliste direkt auf der Zeitreise (`BestenlisteDaten.laufbahnOeffnen`). Nach dem Schliessen steht alles wie zuvor. „Teilen“ im Fenster verschickt den Link zur Bestenliste.
+
+### Links
+`zeitreise.html?` mit `saison=2016` (Saisonjahr), `&wert=quote`, `&fenster=5`, `&top=20` (oder `alle`), `&team=Rhy 1`, `&wettbewerb=SGM`, `&folge=Name` `ansicht=karte&ab=10` sowie `&ansicht=duell&a=Name&b=Name&nach=partien`. Ungültige Angaben werden still verworfen.

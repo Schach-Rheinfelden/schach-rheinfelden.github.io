@@ -1040,7 +1040,7 @@ Interaktive Statistikseite zur ewigen Bestenliste mit eigener Datei `zeitreise.h
 
 **Verweis auf der Bestenliste:** Das Mini-Rennen im goldenen Kasten zeigt die echten ersten drei jeder Saison, der Satz daneben den aktuellen Vorsprung (`verweisBeleben_`). Es läuft zweimal und bleibt dann stehen.
 
-### Das Rennen
+### Rennen
 * ▶ spielt alle Saisons ab, das Tempo ist wählbar (½×, 1×, 2×, 4×). Mit Regler oder Pfeiltasten springt man in jede Saison.
 * **Wertung:** Punkte, Siege, Partien oder Erfolgsquote (ab 20 Partien, bei „Letzte 5 Saisons“ ab 10). Gleichstand wird wie in der Bestenliste entschieden.
 * **Ewig / Letzte 5 Saisons**, dazu Filter nach Mannschaft und Wettbewerb.
@@ -1051,13 +1051,13 @@ Interaktive Statistikseite zur ewigen Bestenliste mit eigener Datei `zeitreise.h
 * **Chronik:** Führungswechsel, Punktbeste, grösster Aufstieg (in die ersten 12) und Neulinge der Saison.
 * Innerhalb einer Saison laufen die Balken gleichmässig, weil die Daten keine Spieltage enthalten. Genau ist der Stand am Saisonende.
 
-### Die Karte
-* Jeder Punkt ist eine Person: nach rechts mehr Partien, nach oben bessere Erfolgsquote. Gold ab 50 %, blau darunter, hohl: spielt in der gezeigten Saison nicht.
+### Karte
+* Jeder Punkt ist eine Person: nach rechts mehr Partien, nach oben bessere Erfolgsquote. Gold ab 50 %, blau darunter, hohl: spielt in der gezeigten Saison nicht. Die Ecken sind beschriftet: „Selten, aber stark“, „Oft und stark“, „Oft dabei“.
 * ▶ lässt die Punkte durch die Saisons wandern. Regler, Tempo, Filter und verfolgte Person teilt sie sich mit dem Rennen.
 * **Antippen oder „Finde“:** Die Person wird hervorgehoben und zieht ihre Spur durch die Jahre.
 * **Zeige:** ab 5, 10, 20 (Standard) oder 40 Partien. Die Partien-Achse ist gestaucht (Wurzel), weil die meisten zwischen 10 und 60 Partien liegen. Namen erscheinen, wo Platz ist.
 
-### Das Duell
+### Duell
 * Zwei Personen, immer über die ganze Laufbahn. Die grosse Zahl zählt gewonnene Kennzahlen: Punkte, Quote, Siege, Siege in Folge, ungeschlagen in Folge und stärkste Saison. Partien und Saisons werden nur gezeigt.
 * **Verlauf nach Saisons** zeigt, wer wann vorne lag. **Nach Partien** vergleicht bei gleich vielen Partien.
 * **Gegner wählen:** „Wechseln“ öffnet eine Liste, in der jede Zeile im Duell-Stil leuchtet, je spannender, desto kräftiger. Berechnet aus Punkteabstand (45 %), Führungswechseln (30 %), gemeinsamen Mannschaften (15 %) und gemeinsamen Saisons (10 %); wer deutlich weniger gespielt hat als der andere, zählt anteilig weniger (`spannung`). Der Grund steht jeweils dabei.

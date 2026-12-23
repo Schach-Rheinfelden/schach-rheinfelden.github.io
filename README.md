@@ -540,6 +540,12 @@ Turnier;Saison;Liga;Runde;Brett;Team_Weiss;Weiss;Elo_Weiss;Team_Schwarz;Schwarz;
 * `Team_Schwarz` / `Schwarz` / `Elo_Schwarz` – dasselbe für Schwarz.
 * `Ergebnis` – Ausgang der Partie (z. B. `1 - 1`, `2 - 0`, `0 - 2`).
 
+### Kurzfassung auf der Startseite
+
+Der Bereich **„Auf einen Blick“** in `index.html` zeigt links unsere Mannschaften der laufenden Saisons (Rang, Form, letztes Resultat, nächste Begegnung), rechts ein Mini-Rennen als Verweis zur Zeitreise. Ist alles gespielt, stehen dort die Schlussstände. Liegt ein Termin zurück und das Resultat fehlt noch, heisst es „Resultat folgt“.
+
+> `js/liga-center.js`, `js/bestenliste.js` und `js/taktik.js` sind auch in **`index.html`** eingetragen (`data-skripte="…?v=…"`). Bei einer neuen Version dort mitziehen. Geladen werden sie erst beim Hinscrollen.
+
 ### Links auf eine bestimmte Ansicht
 
 Alles Eingestellte steht in der Adresszeile: Neu laden behält die Ansicht, „Link kopieren“ verschickt sie. Ungültige Angaben werden ignoriert.
@@ -1071,8 +1077,8 @@ Interaktive Statistikseite zur ewigen Bestenliste mit eigener Datei `zeitreise.h
 
 ### Rennen
 * ▶ spielt alle Saisons ab, das Tempo ist wählbar (½×, 1×, 2×, 4×). Mit Regler oder Pfeiltasten springt man in jede Saison.
-* **Wertung:** Punkte, Siege, Partien oder Erfolgsquote (ab 20 Partien, bei „Letzte 5 Saisons“ ab 10). Gleichstand wird wie in der Bestenliste entschieden.
-* **Ewig / Letzte 5 Saisons**, dazu Filter nach Mannschaft und Wettbewerb.
+* **Wertung:** Punkte, Siege, Partien oder Erfolgsquote (ab 20 Partien, bei „Jeweils letzte 5 Saisons“ ab 10). Gleichstand wird wie in der Bestenliste entschieden.
+* **Ewig / Jeweils letzte 5 Saisons:** Das Fenster wandert mit – in der Saison 2015 zählen 2011 bis 2015. Auf der Zeitleiste ist nur golden, was gerade zählt. Dazu Filter nach Mannschaft und Wettbewerb.
 * **Zeige:** Top 5, 10, 12, 20, 30, 50 oder alle. Bei vielen werden die Balken schmaler, das Pult mit ▶ bleibt beim Scrollen sichtbar.
 * **Neue Nummer 1:** Bei einem Führungswechsel bremst das Rennen kurz ab und blendet den Namen gross ein.
 * **Farbiger Streifen:** wer an den Saisonenden vorne stand. Antippen springt zum Beginn dieser Führung.

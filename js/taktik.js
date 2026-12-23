@@ -450,7 +450,13 @@
         return { genug, wenig: alle.filter(x => x.n > 0 && x.n < MOTIV_AB).sort((a, b) => b.n - a.n), keine: alle.filter(x => !x.n) };
     }
     const AUSWAHL = 'taktik-auswahl', auswahl = () => (Array.isArray(lesen(AUSWAHL)) ? lesen(AUSWAHL) : []).filter(k => MOTIVE[k]);
-    const SCHWER = 'taktik-schwer', SCHWER_STUFEN = { easier: 'Leicht', normal: 'Mittel', harder: 'Schwer' };
+    /* Stufen mit der Staerke, die Lichess ohne Login dafuer vorsieht. Bei haeufigen Motiven haelt
+       Lichess den Bereich ein, bei seltenen (Zugzwang, Doppelschach …) kommt alles gemischt -
+       darum prueft MotivQuelle die Staerke selbst. */
+    const SCHWER = 'taktik-schwer', SCHWER_STUFEN = { easier: ['Leicht', 1000, 1300], normal: ['Mittel', 1300, 1600], harder: ['Schwer', 1600, 1900], hardest: ['Sehr schwer', 1900, 2200] };
+    const stufeText = k => SCHWER_STUFEN[k][0] + ' · ' + SCHWER_STUFEN[k][1] + '–' + SCHWER_STUFEN[k][2];
+    /** "mix" = zufaellige Aufgaben aus allen Motiven, ohne Hinweis. */
+    const ZUFALL = 'mix';
     const schwer = () => SCHWER_STUFEN[lesen(SCHWER)] ? lesen(SCHWER) : 'normal';
 
     /** Feste Liste von Raetseln (Fehler-Training, Herausforderung). Danach uebernimmt
@@ -475,22 +481,39 @@
             }
         };
     }
-    /** Raetsel zu einem oder mehreren Motiven, einzeln von Lichess; eines im Voraus.
-        Bei mehreren kommt jedes gleich oft dran, in zufaelliger Reihenfolge. */
+    /**
+     * Raetsel zu einem oder mehreren Motiven (oder ZUFALL), jedes gleich oft, zufaellige Reihenfolge.
+     * Lichess gibt gleich mehrere Vorschlaege samt Staerke heraus; gespielt wird, was zur Stufe
+     * passt und noch nicht dran war - sonst das, was der Stufe am naechsten kommt. Die Stellung
+     * dazu wird einzeln geholt. Faellt der Sammelabruf aus, geht es einzeln weiter.
+     */
     function MotivQuelle(motive, stufe) {
-        let vor = null, n = 0, topf = [];
-        const naechstesMotiv = () => { if (!topf.length) topf = motive.map(k => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]); return topf.pop(); };
-        const dran = new Set();
+        // Fast alles gewaehlt? Dann ist das "zufaellig" - und spart viele Abrufe.
+        const wahl = motive.length >= 20 ? [ZUFALL] : motive, NB = wahl.length <= 4 ? 30 : wahl.length <= 10 ? 15 : 8;
+        let topf = [], vor = null, n = 0;
+        const korb = new Map(), dran = new Set();
+        const naechstesMotiv = () => { if (!topf.length) topf = wahl.map(k => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]); return topf.pop(); };
+        const abstand = r => { const [, von, bis] = SCHWER_STUFEN[stufe]; return r < von ? von - r : r > bis ? r - bis : 0; };
+        async function fuellen(motiv) {
+            const fuer = stufe, d = await json(API + 'puzzle/batch/' + encodeURIComponent(motiv) + '?nb=' + NB + '&difficulty=' + stufe + '&n=' + (++n)), gesehen = gesehenLesen();
+            if (fuer !== stufe) return;   // inzwischen umgeschaltet
+            const alle = (d.puzzles || []).map(x => x.puzzle).filter(q => q && q.id && !dran.has(q.id)), neu = alle.filter(q => !gesehen[q.id]);
+            korb.set(motiv, (neu.length ? neu : alle).map(q => ({ id: q.id, a: abstand(q.rating || 0), z: Math.random() })).sort((a, b) => a.a - b.a || a.z - b.z));
+        }
         async function neu() {
             const motiv = naechstesMotiv();
-            for (let i = 0; ; i++) {
-                const r = raetsel(await json(API + 'puzzle/next?angle=' + encodeURIComponent(motiv) + '&difficulty=' + stufe + '&n=' + (++n)));
-                if (i >= 3 || !(dran.has(r.id) || gesehenLesen()[r.id])) { dran.add(r.id); return r; }
-            }
+            // Nachfuellen, wenn nichts Passendes mehr da ist - hoechstens einmal je Raetsel.
+            if (!(korb.get(motiv) || []).some(q => !q.a)) try { const rest = korb.get(motiv) || []; await fuellen(motiv); if (!(korb.get(motiv) || []).length) korb.set(motiv, rest); } catch (e) { if (e.status === 429 && !(korb.get(motiv) || []).length) throw e; }
+            const q = (korb.get(motiv) || []).shift();
+            if (q) { dran.add(q.id); return raetsel(await json(API + 'puzzle/' + q.id)); }
+            const r = raetsel(await json(API + 'puzzle/next?angle=' + encodeURIComponent(motiv) + '&difficulty=' + stufe + '&n=' + (++n)));
+            dran.add(r.id); return r;
         }
         return {
             stand() { return null; }, fortsetzen() {}, async start() {},
-            async naechstes() { const v = vor || neu(); vor = null; const r = await v; gesehenMerken(r.id); vor = neu(); vor.catch(() => { vor = null; }); return r; }
+            /** Neue Stufe gilt ab dem naechsten Raetsel. */
+            stufe(k) { stufe = k; korb.clear(); vor = null; },
+            async naechstes() { const v = vor || neu(); vor = null; const r = await v, s = stufe; gesehenMerken(r.id); const w = neu(); vor = w; w.catch(() => { if (vor === w) vor = null; }); if (s !== stufe) vor = null; return r; }
         };
     }
 
@@ -1265,7 +1288,7 @@
                 setTimeout(() => Ton.richtig(), z.chess && z.chess.isCheckmate() ? 450 : 120);
                 const mn = z.modus === 'uebung' ? motivNamen(z.r.themen).join(', ') : '';
                 melde('✓ Gelöst!' + (mn ? ' <b>' + esc(mn) + '</b>' : ''), 'gut');
-                await warte(mn ? 1000 : 650);
+                await warte(mn ? (z.training && z.training.art === 'motiv' && (z.training.motive.length > 1 || z.training.motive[0] === ZUFALL) ? 1700 : 1000) : 650);
             }
             if (lauf === z.lauf && z.phase === 'spiel') { if (z.modus === 'tag') tagEnde(true); else naechstes(); }
         }
@@ -1404,7 +1427,7 @@
             markiereZug(bis ? r.loesung[bis - 1] : r.letzterZug, 'letzter');
             ansichtenAufbauen(bis);
         }
-        const seitenTitel = () => z.modus !== 'uebung' || !z.training ? M().titel : z.training.art === 'fehler' ? 'Fehler-Training' : z.training.motive.length > 1 ? 'Gemischte Motive' : MOTIVE[z.training.motive[0]][0];
+        const seitenTitel = () => z.modus !== 'uebung' || !z.training ? M().titel : z.training.art === 'fehler' ? 'Fehler-Training' : z.training.motive[0] === ZUFALL ? 'Zufällige Aufgaben' : z.training.motive.length > 1 ? 'Gemischte Motive' : MOTIVE[z.training.motive[0]][0];
         const amZug = () => '<div class="tk-zug"><span class="tk-farbe ' + z.seite + '" aria-hidden="true"></span><span>' + (z.phase === 'laden' ? 'Rätsel wird geladen …' : 'Du spielst <b>' + (z.seite === 'w' ? 'Weiss' : 'Schwarz') + '</b> – finde den besten Zug.') + '</span></div>';
         const meldungHtml = () => z.meldung ? '<div class="tk-meldung ' + z.meldungArt + '" role="status">' + z.meldung + '</div>' : '';
 
@@ -1428,7 +1451,7 @@
                     + '<p class="tk-klein"><b>So funktioniert es:</b> Ein falsch gelöstes Rätsel kommt morgen wieder, dann nach 3 und nach 7 Tagen. Nach drei richtigen Lösungen sitzt es.</p>';
             }
             const richtig = z.verlauf.filter(v => v.ok).length;
-            h += z.training.art === 'motiv' ? '<p class="tk-klein">' + (z.training.motive.length > 1 ? '<b>' + esc(motivNamen(z.training.motive).join(', ')) + '</b><br>Welches gerade dran ist, siehst du nach der Lösung.' : esc(MOTIVE[z.training.motive[0]][1])) + '</p>' : '';
+            h += z.training.art === 'motiv' ? '<p class="tk-klein">Stufe: <b>' + stufeText(schwer()) + '</b></p><p class="tk-klein">' + (z.training.motive[0] === ZUFALL ? 'Ohne Hinweis: Worum es geht, musst du selbst sehen. Das Motiv steht nach der Lösung da.' : z.training.motive.length > 1 ? '<b>' + esc(motivNamen(z.training.motive).join(', ')) + '</b><br>Welches gerade dran ist, siehst du nach der Lösung.' : esc(MOTIVE[z.training.motive[0]][1])) + '</p>' : '';
             // Nach einem Fehler steht der Weiter-Knopf zuoberst - am Handy sonst unter dem Bildrand.
             const pause = z.phase === 'pause' && z.rb === null, zahlen = '<div class="tk-zahlen"><div><b>' + richtig + '</b><span>richtig</span></div><div><b>' + (z.training.art === 'fehler' ? Math.max(0, z.training.anzahl - z.verlauf.length) : z.verlauf.length - richtig) + '</b><span>' + (z.training.art === 'fehler' ? 'noch offen' : 'falsch') + '</span></div></div>';
             if (!pause) h += zahlen;
@@ -1505,7 +1528,7 @@
         /* ── Ueben ───────────────────────────────────────────────────── */
         async function uebungStart(training) {
             const alle = training.art === 'fehler' ? (fehlerFaellig().length ? fehlerFaellig() : Object.keys(fehlerLesen())) : null;
-            const motive = (training.motive || []).filter(k => MOTIVE[k]);
+            const motive = (training.motive || []).filter(k => MOTIVE[k] || k === ZUFALL);
             if (alle ? !alle.length : !motive.length) { z.training = null; z.phase = 'start'; zeichne(); return; }
             uhrStopp();
             const lauf = ++z.lauf;
@@ -1536,11 +1559,11 @@
                     + '<div class="tk-ende-links"><button type="button" class="tk-ueber-zu tk-zum-rueckblick" data-tk-aktion="rueckblick">Alle Rätsel im Rückblick ↓</button></div></div>';
             }
             if (!alle.length) return '<div class="tk-ueber-karte"><h3>Noch keine Fehler</h3><p>Spiel eine Runde Leiter oder Sprint: Was danebengeht, kommt hierher und taucht morgen wieder auf.</p><p>Oder wähle unten ein oder mehrere <b>Motive</b> und leg gleich los.</p>'
-                + '<button type="button" class="btn btn-primary" data-tk-aktion="zu-motiven">Motive wählen ↓</button></div>';
+                + '<div class="tk-ende-knoepfe"><button type="button" class="btn btn-primary" data-tk-aktion="zufall">Zufällig üben</button><button type="button" class="ot-knopf" data-tk-aktion="zu-motiven">Motive wählen ↓</button></div></div>';
             const wann = alle.map(x => x[1].t).sort()[0];
             return '<div class="tk-ueber-karte"><h3>' + (faellig ? faellig + (faellig === 1 ? ' Rätsel wartet' : ' Rätsel warten') + ' auf dich' : 'Heute ist nichts fällig') + '</h3>'
                 + '<p>' + (faellig ? 'Hier hast du dich vertan. Weisst du es jetzt?' : 'Das nächste kommt ' + (wann === tagDazu(heute(), 1) ? 'morgen' : 'am ' + Number(wann.slice(8)) + '.' + Number(wann.slice(5, 7)) + '.') + ' wieder. Üben kannst du trotzdem.') + '</p>'
-                + '<div class="tk-ende-knoepfe"><button type="button" class="btn btn-primary" data-tk-aktion="start">' + (faellig ? 'Los geht’s' : 'Trotzdem üben') + '</button><button type="button" class="ot-knopf" data-tk-aktion="zu-motiven">Motive wählen ↓</button></div></div>';
+                + '<div class="tk-ende-knoepfe"><button type="button" class="btn btn-primary" data-tk-aktion="start">' + (faellig ? 'Los geht’s' : 'Trotzdem üben') + '</button><button type="button" class="ot-knopf" data-tk-aktion="zufall">Zufällig üben</button></div><div class="tk-ende-links"><button type="button" class="tk-ueber-zu" data-tk-aktion="zu-motiven">Motive wählen ↓</button></div></div>';
         }
         /** Staerken und Schwaechen: je Motiv ein Balken. Antippen waehlt aus - auch mehrere -, unten geht es los. */
         function zeichneProfil() {
@@ -1551,8 +1574,10 @@
             const zeile = (x, i) => '<button type="button" aria-pressed="' + an.includes(x.k) + '" class="tk-motiv' + (an.includes(x.k) ? ' an' : '') + (i === 0 && x.quote < 0.8 ? ' tipp' : '') + '" data-tk-motiv="' + x.k + '" title="' + esc(MOTIVE[x.k][1]) + '"><span class="tk-motiv-name">' + esc(x.name) + (i === 0 && x.quote < 0.8 ? '<em>Hier lohnt es sich</em>' : '') + '</span>'
                 + '<span class="tk-motiv-zahl"><b>' + Math.round(x.quote * 100) + ' %</b><small>' + x.ok + ' von ' + x.n + '</small></span><span class="tk-motiv-balken"><i style="width:' + Math.max(3, x.quote * 100).toFixed(0) + '%"></i></span></button>';
             const chip = x => '<button type="button" aria-pressed="' + an.includes(x.k) + '" class="tk-motiv-chip' + (an.includes(x.k) ? ' an' : '') + '" data-tk-motiv="' + x.k + '" title="' + esc(MOTIVE[x.k][1]) + '">' + esc(x.name) + (x.n ? ' <small>' + x.ok + '/' + x.n + '</small>' : '') + '</button>';
-            el.innerHTML = '<div class="tk-profil-kopf"><div><h3>Stärken und Schwächen</h3><p class="tk-klein">' + (genug.length ? 'Deine letzten Rätsel je Motiv, das schwächste zuerst. Wähle eines oder mehrere zum Üben.' : 'Nach ein paar Rätseln siehst du hier, welche Motive dir liegen. Wähle eines oder mehrere und leg los.') + '</p></div>'
-                + '<div class="tk-rb-filter" role="group" aria-label="Schwierigkeit">' + Object.keys(SCHWER_STUFEN).map(k => '<button type="button" data-tk-schwer="' + k + '" class="' + (schwer() === k ? 'aktiv' : '') + '" aria-pressed="' + (schwer() === k) + '">' + SCHWER_STUFEN[k] + '</button>').join('') + '</div></div>'
+            el.innerHTML = '<div class="tk-profil-kopf"><div><h3>Stärken und Schwächen</h3><p class="tk-klein">' + (genug.length ? 'Deine letzten Rätsel je Motiv, das schwächste zuerst. Wähle eines oder mehrere zum Üben.' : 'Nach ein paar Rätseln siehst du hier, welche Motive dir liegen. Wähle eines oder mehrere und leg los.') + '</p></div></div>'
+                + '<div class="tk-zufall"><div><b>Zufällige Aufgaben</b><span>Ohne Hinweis auf das Motiv – wie in einer echten Partie.</span></div><button type="button" class="btn btn-primary" data-tk-aktion="zufall">Zufällig üben</button></div>'
+                + '<div class="tk-stufen"><span>Stärke</span>'
+                + '<div class="tk-rb-filter" role="group" aria-label="Schwierigkeit">' + Object.keys(SCHWER_STUFEN).map(k => '<button type="button" data-tk-schwer="' + k + '" class="' + (schwer() === k ? 'aktiv' : '') + '" aria-pressed="' + (schwer() === k) + '">' + SCHWER_STUFEN[k][0] + '<small>' + SCHWER_STUFEN[k][1] + '–' + SCHWER_STUFEN[k][2] + '</small></button>').join('') + '</div></div>'
                 + (genug.length ? '<div class="tk-motive">' + genug.map(zeile).join('') + '</div>' : '')
                 + (wenig.length || keine.length ? (genug.length ? '<h4>Noch wenig gesehen</h4>' : '') + '<div class="tk-motiv-chips">' + wenig.concat(keine).map(chip).join('') + '</div>' : '')
                 + '<div class="tk-auswahl' + (an.length ? ' an' : '') + '"><span>' + (an.length ? '<b>' + (an.length === 1 ? '1 Motiv' : an.length + ' Motive') + '</b> ' + esc(motivNamen(an).join(', ')) : 'Noch nichts gewählt.') + '</span><div>'
@@ -1603,7 +1628,8 @@
         /** Knoepfe der neuen Bereiche. true = erledigt. */
         function eigeneAktion(was, knopf) {
             const ruhig = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (was === 'annehmen') { const d = z.einladung; z.einladung = null; adresseSchreiben(); start(d); }
+            if (was === 'zufall') { uebungStart({ art: 'motiv', motive: [ZUFALL] }); hochZumBrett(); }
+            else if (was === 'annehmen') { const d = z.einladung; z.einladung = null; adresseSchreiben(); start(d); }
             else if (was === 'ablehnen') { z.einladung = null; adresseSchreiben(); const st = standLesen(z.modus); if (st) wiederherstellen(st); else zeichne(); }
             else if (was === 'fordern') fordern(knopf);
             else if (was === 'tag-teilen') tagTeilen(knopf);
@@ -1775,7 +1801,7 @@
                 return;
             }
             const sw = ev.target.closest('[data-tk-schwer]');
-            if (sw) { schreiben(SCHWER, sw.dataset.tkSchwer); zeichneProfil(); return; }
+            if (sw) { schreiben(SCHWER, sw.dataset.tkSchwer); if (z.training && z.training.art === 'motiv' && quelle && quelle.stufe) quelle.stufe(schwer()); zeichneProfil(); zeichneSeite(); return; }
             const nv = ev.target.closest('[data-tk-nav]');
             if (nv) { blaettern(nv.dataset.tkNav); return; }
             const rb = ev.target.closest('[data-tk-rb]');

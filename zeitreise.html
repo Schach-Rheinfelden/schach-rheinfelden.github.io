@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- === Titel & Suchmaschinen ===
+         Bewusst OHNE Aufzaehlung der Wettbewerbe und ohne Jahreszahl: Diese
+         Texte kann die Seite nicht aus den Daten bilden (Suchmaschinen und
+         Link-Vorschauen lesen kein JavaScript), also duerfen sie nichts
+         behaupten, was ueberholen kann. -->
+    <title>Vereins-Zeitreise | Schach-Rheinfelden – Das Rennen um die ewige Bestenliste</title>
+    <meta name="description" content="Die ewige Bestenliste von Schach-Rheinfelden zum Abspielen: Wer führte wann, wer hat wen überholt? Mit Balkenrennen und direktem Vergleich zweier Spieler." />
+
+    <!-- === Favicon & Icons === -->
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="apple-touch-icon" href="assets/favicon.svg">
+
+    <!-- ================================================================
+         LINK-VORSCHAU (Open Graph) fuer WhatsApp, Facebook, iMessage etc.
+         >>> HIER ANPASSEN, wenn Vorschau-Titel, -Text oder -Bild sich
+         >>> aendern sollen. og:image muss eine ABSOLUTE URL sein (https://...).
+         ================================================================ -->
+    <meta property="og:title" content="Vereins-Zeitreise - Schach-Rheinfelden" />
+    <meta property="og:description" content="Die ewige Bestenliste als Rennen durch die Jahre – und das Duell: Wer hat im direkten Vergleich die Nase vorn?" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://schach-rheinfelden.github.io/zeitreise.html" />
+    <meta property="og:image" content="https://res.cloudinary.com/i1wuvnct/image/upload/w_800,c_limit,f_auto,q_auto/v1784323180/Bilder/Logos/Schach-Rheinfelden_Banner_jjcvcl.png" />
+    <meta property="og:site_name" content="Schach-Rheinfelden" />
+
+    <link rel="stylesheet" href="css/style.css?v=189">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="top-banner" class="top-banner"></div>
+    <header id="navbar" class="navbar">
+        <nav class="container nav-content">
+            <div class="brand-wrapper">
+                <a href="index.html" class="brand">
+                    <span class="logo-icon">♞</span>
+                    <span id="nav-club-name" class="brand-name">Schach Rheinfelden</span>
+                </a>
+                <div id="nav-today-badge" class="nav-today-badge hidden"></div>
+            </div>
+            <ul class="nav-links" id="nav-links">
+                <!-- Menü wird dynamisch von shared.js (initDynamicMenu) generiert -->
+            </ul>
+            <div class="nav-controls">
+                <label class="theme-switch" title="Theme wechseln">
+                    <input type="checkbox" id="theme-toggle">
+                    <span class="slider round"></span>
+                </label>
+                <div class="hamburger" id="hamburger">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main style="padding-top: 120px; padding-bottom: 60px; min-height: 100vh;">
+        <section class="section" style="padding-top: 2rem;">
+            <div class="container">
+
+                <div style="margin-bottom: 2rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 1.5rem;">
+                    <h1 class="section-title" style="margin-bottom: 0.5rem; text-align: left;">Vereins-<span class="accent">Zeitreise</span></h1>
+                    <p class="section-subtitle">Mannschaftsschach zum Abspielen: Wer führte wann die ewige Bestenliste an, und wer hat im Duell die Nase vorn?</p>
+                    <a class="zr-zurueck" href="bestenliste.html">← Zur Bestenliste</a>
+                </div>
+
+                <!-- Alles Weitere baut js/zeitreise.js -->
+                <div class="zeitreise"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer id="contact" class="footer">
+        <div class="container footer-content">
+            <div class="footer-info">
+                <h3>Kontakt</h3>
+                <div id="footer-contact-container">
+                    <!-- Contact info injected via CSV -->
+                </div>
+            </div>
+            <div class="footer-legal">
+                <p id="footer-copyright-line">&copy; <span id="current-year"></span> <span id="footer-club-name">Schach Rheinfelden</span>.</p>
+                <p><a href="#" onclick="openLegalModal('impressum'); return false;">Impressum</a> | <a href="#" onclick="openLegalModal('datenschutz'); return false;">Datenschutz</a><span id="footer-bank-sep" style="display: none;"> | <a href="#" onclick="openLegalModal('bankverbindung'); return false;">Bankverbindung</a></span></p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Legal Modal -->
+    <div id="legal-modal" class="modal hidden">
+        <div class="modal-overlay" onclick="closeLegalModal()"></div>
+        <div class="modal-content glass-card" style="max-width: 600px;">
+            <button class="close-btn" onclick="closeLegalModal()">&times;</button>
+            <h2 id="legal-modal-title" style="margin-bottom: 1.5rem; color: var(--accent-color);"></h2>
+            <div id="legal-modal-body" style="font-size: 1.1rem; line-height: 1.6; color: var(--text-primary);"></div>
+        </div>
+    </div>
+
+    <script src="js/shared.js?v=123"></script>
+    <script src="js/ot-hinweis.js?v=8"></script>
+    <script src="js/ot-live.js?v=6"></script>
+    <!-- Rechnet und oeffnet das Spielerfenster (window.BestenlisteDaten) -->
+    <script src="js/bestenliste.js?v=28"></script>
+    <script src="js/zeitreise.js?v=5"></script>
+</body>
+</html>

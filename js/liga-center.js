@@ -1,1332 +1,497 @@
-/**
- * ssb-liga-center.js
- * Vanilla JS Logik für das SSB Liga-Center
- * Unterstützt hierarchische Filterung nach Turnier, Saison und Liga aus ssb_spiele.csv und ssb_brett_details.csv
- */
+/* ===========================================================================
+   Liga-Center - Tabelle, Runden und Spieler unserer Ligen
+   ===========================================================================
 
-let rawSpieleRows = [];
-let rawBrettRows = [];
-let aktuelleSpiele = [];
-let aktuelleBretter = [];
-let showAllTopscorers = false;
+   Seite: liga-center.html, Platzhalter <div id="liga-center"></div>.
+   Daten: ssb_spiele / bsv_spiele (Begegnungen), ssb_ / bsv_brett_details
+   (einzelne Bretter), events.csv (Datum und Ort kommender Runden),
+   info.csv (ligacenter.eigeneTeams, liga.SGM ...).
 
-let ligaRunden = {};
-let teamSpielerDaten = {};
-const rundenNamen = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12"];
-let maxAnzahlRunden = 7;
-let maxGespielteRunden = 0;
+   ══ DIE ADRESSE IST DER ZUSTAND ══
+   Alles, was man auf der Seite einstellt, steht in der Adresszeile. Damit
+   uebersteht die Ansicht ein Neuladen und laesst sich verschicken:
 
-let chartTeamsInstance = null;
-let chartPlayerInstance = null;
+     ?turnier=SGM&saison=2025/26&liga=2. Regionalliga - Zone D
+     &ansicht=runden&runde=4&spiel=<Heimteam>     eine Begegnung, aufgeklappt
+     &ansicht=spieler&sort=quote&nur=1            unsere Spieler nach Quote
+     &spieler=<Name>&spielerteam=<Mannschaft>     Spielerfenster offen
+     &stand=3&team=<Mannschaft>&bild=kreuz        Tabelle nach Runde 3
 
-let isFirstLoad = true;
+   Turnier, Saison und Liga stehen immer drin: Sonst zeigte ein alter Link
+   in der naechsten Saison ploetzlich etwas anderes. Ungueltige Angaben
+   werden still verworfen. ?turnier=SGM allein (Knoepfe in tournaments.csv)
+   fuehrt zur neusten Saison und dort zu unserer Mannschaft.
+   =========================================================================== */
+(function () {
+    'use strict';
 
-function getUrlParameter(name) {
-    name = name.replace(/[\[]/, '\\[').replace(/[\]]/, '\\]');
-    const regex = new RegExp('[\\?&]' + name + '=([^&#]*)');
-    const results = regex.exec(location.search);
-    return results === null ? '' : decodeURIComponent(results[1].replace(/\+/g, ' '));
-}
+    const EIGENE_VORGABE = ['Rheinfelden', 'Rhy', 'Rhf'];
+    const SPIELER_ZUERST = 12;
+    const TAKT = 1100;                 // Millisekunden je Runde beim Abspielen
 
-function getRowVal(row, ...cols) {
-    if (!row) return "";
-    for (let c of cols) {
-        if (row[c] !== undefined && row[c] !== null && row[c].toString().trim() !== '') return row[c];
+    let SPIELE = [], TERMINE = [], EIGENE = EIGENE_VORGABE, LIGANAME = {};
+    let L = null;                      // die gewaehlte Liga, fertig gerechnet
+    let wurzel = null, uhr = null, schreibt = null, kopiert = null, herkunft = null;
+
+    const z = { turnier: '', saison: '', liga: '', ansicht: 'tabelle', stand: 0, runde: 0, team: '', nur: false, offen: new Set(), spiel: '', spieler: null, sort: 'punkte', suche: '', alle: false, bild: 'verlauf' };
+    const ANSICHTEN = { tabelle: 'Tabelle', runden: 'Runden', spieler: 'Spieler' };
+    const SORTEN = { punkte: 'Punkte', quote: 'Quote', partien: 'Partien', elo: 'Elo' };
+
+    /* ─── Kleinkram ───────────────────────────────────────────────────── */
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const roh = s => String(s == null ? '' : s).replace(/[="]/g, '').trim();
+    const zahl = s => { const n = parseFloat(roh(s).replace(',', '.')); return isNaN(n) ? 0 : n; };
+    /** 3.5 -> 3½, 0.5 -> ½, -1 -> −1 */
+    const pkt = p => { const a = Math.abs(p), g = Math.floor(a); return (p < 0 ? '−' : '') + (a - g >= 0.5 ? (g || '') + '½' : g); };
+    const ruhig = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const eigen = t => String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).some(w => w && EIGENE.includes(w));
+    const einmalig = l => [...new Set(l)];
+    const FARBE = { w: 'Weiss', s: 'Schwarz' }, WORT = { S: 'Sieg', U: 'Unentschieden', N: 'Niederlage' };
+    const farbe = f => '<i class="lc-farbe ' + f + '" title="' + FARBE[f] + '"></i>';
+    const note = p => p === 1 ? 'S' : p ? 'U' : 'N';
+    const LINK = '<svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"></path></svg>';
+    /** Knopf mit Aktion; dieselbe Kennung findet nach dem Neuzeichnen den Fokus wieder. */
+    const knopf = (akt, inhalt, klasse, mehr) => '<button type="button" data-lc="' + esc(akt) + '" class="' + (klasse || '') + '"' + (mehr || '') + '>' + inhalt + '</button>';
+    const gedrueckt = an => ' aria-pressed="' + !!an + '"';
+
+    /* ─── Laden ───────────────────────────────────────────────────────── */
+    async function holeCSV(pfad) {
+        const r = await window.fetchCSVSource(pfad);
+        if (!r || !r.ok) throw new Error(pfad);
+        const zeilen = parseCSVShared(await window.fetchTextWithEncoding(r));
+        const kopf = (zeilen[0] || []).map(h => String(h || '').trim().replace(/^"|"$/g, '').toLowerCase().replace(/ß/g, 'ss').replace(/\s+/g, '_'));
+        return zeilen.slice(1).map(x => { const o = {}; kopf.forEach((h, i) => { o[h] = String(x[i] == null ? '' : x[i]).trim(); }); return o; });
     }
-    const rowKeys = Object.keys(row);
-    for (let c of cols) {
-        const targetClean = String(c).toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
-        for (let key of rowKeys) {
-            const keyClean = String(key).toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
-            if (keyClean === targetClean) {
-                const val = row[key];
-                if (val !== undefined && val !== null && val.toString().trim() !== '') return val;
-            }
+
+    /** "2 - 0", "1 - 1", "6 - 4" (kampflos) -> Punkte fuer Weiss und Schwarz. */
+    function ergebnis(text) {
+        const t = roh(text).replace(/\s/g, '').split('-');
+        if (t.length !== 2) return null;
+        const f = { '6': 1, '4': 0 }, n = { '2': 1, '1': 0.5, '0': 0 };
+        if (t[0] in f && t[1] in f) return { w: f[t[0]], s: f[t[1]], kampflos: true };
+        if (t[0] in n && t[1] in n) return { w: n[t[0]], s: n[t[1]], kampflos: false };
+        return null;
+    }
+    /** Dieselbe Paarung, egal wer Weiss oder Heimrecht hatte. */
+    const paarung = (r, a, b) => [r.turnier, r.saison, r.liga, r.runde].concat([a, b].sort()).join('|');
+
+    async function laden() {
+        const still = p => holeCSV('data/' + p + '.csv').catch(() => null);
+        const [s1, s2, b1, b2, ev, info] = await Promise.all(['ssb_spiele', 'bsv_spiele', 'ssb_brett_details', 'bsv_brett_details', 'events', 'info'].map(still));
+        if (!s1 && !s2) throw new Error('keine Ligadaten');
+        (info || []).forEach(r => {
+            const k = String(r.key || '').trim().toLowerCase(), v = String(r.value || '').trim(), m = k.match(/^liga\.(.+)$/);
+            if (!v) return;
+            if (k === 'ligacenter.eigeneteams') EIGENE = v.split(/[;,]/).map(x => x.trim()).filter(Boolean);
+            if (m) LIGANAME[m[1].toUpperCase()] = v;
+        });
+        EIGENE = EIGENE.map(x => x.toLowerCase());
+        TERMINE = ev || [];
+
+        const bretter = new Map();
+        [].concat(b1 || [], b2 || []).forEach(r => {
+            if (!r.team_weiss || !r.team_schwarz) return;
+            const k = paarung(r, r.team_weiss, r.team_schwarz);
+            if (!bretter.has(k)) bretter.set(k, []);
+            bretter.get(k).push(r);
+        });
+        SPIELE = [].concat(s1 || [], s2 || []).filter(r => r.heimteam && r.gastteam && parseInt(r.runde, 10) > 0).map(r => ({
+            turnier: r.turnier || 'SSB', saison: r.saison || 'Aktuell', liga: r.liga || 'Standard', runde: parseInt(r.runde, 10),
+            heim: r.heimteam, gast: r.gastteam, frei: r.heimteam === 'Freilos' || r.gastteam === 'Freilos',
+            gespielt: ![r.mp_heim, r.mp_gast].some(x => ['', '-'].includes(roh(x))),
+            mpH: zahl(r.mp_heim), mpG: zahl(r.mp_gast), epH: zahl(r.ep_heim), epG: zahl(r.ep_gast),
+            bretter: (bretter.get(paarung(r, r.heimteam, r.gastteam)) || []).map(b => {
+                const e = ergebnis(b.ergebnis), heimWeiss = b.team_weiss === r.heimteam;
+                const w = { name: b.weiss, elo: parseInt(b.elo_weiss, 10) || 0, farbe: 'w', p: e ? e.w : null };
+                const s = { name: b.schwarz, elo: parseInt(b.elo_schwarz, 10) || 0, farbe: 's', p: e ? e.s : null };
+                return { nr: parseInt(b.brett, 10) || 0, heim: heimWeiss ? w : s, gast: heimWeiss ? s : w, kampflos: !!(e && e.kampflos) };
+            }).sort((a, b) => a.nr - b.nr)
+        }));
+        if (!SPIELE.length) throw new Error('keine Begegnungen');
+    }
+
+    /* ─── Rechnen ─────────────────────────────────────────────────────── */
+    const turniere = () => einmalig(SPIELE.map(s => s.turnier)).sort();
+    const saisonsVon = t => einmalig(SPIELE.filter(s => s.turnier === t).map(s => s.saison)).sort((a, b) => b.localeCompare(a, 'de'));
+    const ligenVon = (t, sa) => einmalig(SPIELE.filter(s => s.turnier === t && s.saison === sa).map(s => s.liga)).sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+    const cache = new Map();
+
+    /** Alles zu einer Liga: Lauf jeder Mannschaft, Tabelle nach jeder Runde, Spieler. */
+    function liga(t, sa, li) {
+        const kenn = [t, sa, li].join('|');
+        if (cache.has(kenn)) return cache.get(kenn);
+        const alle = SPIELE.filter(s => s.turnier === t && s.saison === sa && s.liga === li), spiele = alle.filter(s => !s.frei);
+        const l = { turnier: t, saison: sa, liga: li, spiele, runden: Math.max(...alle.map(s => s.runde)), gespielt: Math.max(0, ...spiele.filter(s => s.gespielt).map(s => s.runde)), lauf: new Map(), neu: saisonsVon(t)[0] === sa };
+        spiele.forEach(s => [[s.heim, s.gast, s.mpH, s.epH, s.epG, true], [s.gast, s.heim, s.mpG, s.epG, s.epH, false]].forEach(([team, gegner, mp, ep, epG, heim]) => {
+            if (!l.lauf.has(team)) l.lauf.set(team, []);
+            l.lauf.get(team)[s.runde] = { s, gegner, mp, ep, epG, heim, res: !s.gespielt ? '' : ep > epG ? 'S' : ep < epG ? 'N' : 'U' };
+        }));
+        l.teams = [...l.lauf.keys()];
+        l.eigene = l.teams.filter(eigen).sort((a, b) => a.localeCompare(b, 'de'));
+        // Reihenfolge: Mannschaftspunkte, Einzelpunkte, weniger Spiele, Name
+        l.tabelle = [];
+        for (let r = 0; r <= l.gespielt; r++) {
+            l.tabelle[r] = l.teams.map(team => {
+                const e = { team, sp: 0, mp: 0, ep: 0 };
+                l.lauf.get(team).forEach((x, i) => { if (i <= r && x.s.gespielt) { e.sp++; e.mp += x.mp; e.ep += x.ep; } });
+                return e;
+            }).sort((a, b) => b.mp - a.mp || b.ep - a.ep || a.sp - b.sp || a.team.localeCompare(b.team, 'de'));
+            l.tabelle[r].forEach((e, i) => { e.rang = i + 1; });
         }
+        const sp = new Map();
+        spiele.forEach(s => s.bretter.forEach(b => [[b.heim, b.gast, s.heim, s.gast], [b.gast, b.heim, s.gast, s.heim]].forEach(([ich, er, team, gegnerteam]) => {
+            if (!ich.name || ich.p === null) return;
+            const k = team + '|' + ich.name;
+            if (!sp.has(k)) sp.set(k, { name: ich.name, team, elo: 0, punkte: 0, partien: 0, spiele: [] });
+            const e = sp.get(k);
+            e.partien++; e.punkte += ich.p;
+            e.spiele.push({ runde: s.runde, s, brett: b.nr, farbe: ich.farbe, p: ich.p, kampflos: b.kampflos, gegner: er.name, gegnerteam, elo: er.elo, ich: ich.elo });
+        })));
+        l.spieler = [...sp.values()];
+        l.spieler.forEach(e => {
+            e.quote = e.punkte / e.partien * 100;
+            e.spiele.sort((a, b) => a.runde - b.runde);
+            e.spiele.forEach(s => { if (s.ich) e.elo = s.ich; });   // die juengste Wertung
+        });
+        cache.set(kenn, l);
+        return l;
     }
-    return "";
-}
-
-function parseCleanNumber(val) {
-    if (!val || val === '-') return 0;
-    const cleaned = val.toString().replace(/[="]/g, '').trim();
-    const num = parseFloat(cleaned);
-    return isNaN(num) ? 0 : num;
-}
-
-function parsePlayerResult(resStr, isHeim) {
-    if (!resStr || resStr === '-') return null;
-    let cleaned = resStr.toString().replace(/[=" ]/g, '').replace(/½/g, '0.5').replace(/,/g, '.').trim();
-    if (cleaned === '1-0') return { punkte: isHeim ? 1.0 : 0, isForfait: false };
-    if (cleaned === '0-1') return { punkte: isHeim ? 0 : 1.0, isForfait: false };
-    if (cleaned === '0.5-0.5') return { punkte: 0.5, isForfait: false };
-    if (cleaned === '+--' || cleaned === '+-+') return { punkte: isHeim ? 1.0 : 0, isForfait: true };
-    if (cleaned === '--+' || cleaned === '-+-') return { punkte: isHeim ? 0 : 1.0, isForfait: true };
-
-    const parts = cleaned.split('-');
-    if (parts.length !== 2) return null;
-
-    let wRaw = parseInt(parts[0]);
-    let bRaw = parseInt(parts[1]);
-    let isForfait = false;
-
-    if (wRaw === 6 && bRaw === 4) { wRaw = 2; bRaw = 0; isForfait = true; }
-    else if (wRaw === 4 && bRaw === 6) { wRaw = 0; bRaw = 2; isForfait = true; }
-
-    let meinErgebnisRaw = isHeim ? wRaw : bRaw;
-    
-    let punkte = 0;
-    if (meinErgebnisRaw === 2) punkte = 1.0;
-    else if (meinErgebnisRaw === 1) punkte = 0.5;
-
-    return {
-        punkte: punkte,
-        isForfait: isForfait
+    /** Datum und Ort einer kommenden Runde aus events.csv (Kategorie "SGM, Rhy 1", Titel "SGM R4 (...)"). */
+    function termin(l, team, runde) {
+        if (!l.neu || !eigen(team)) return null;
+        const nummer = t => (t.match(/(\d+)\s*$/) || [])[1];
+        return TERMINE.find(e => {
+            const k = String(e.category || '').split(',').map(x => x.trim());
+            return k[0] === l.turnier && new RegExp('\\bR' + runde + '\\b').test(e.title || '') && k.slice(1).some(x => eigen(x) && nummer(x) === nummer(team));
+        }) || null;
+    }
+    const VERGLEICH = {
+        punkte: (a, b) => b.punkte - a.punkte || b.quote - a.quote,
+        quote: (a, b) => b.quote - a.quote || b.partien - a.partien,
+        partien: (a, b) => b.partien - a.partien || b.punkte - a.punkte,
+        elo: (a, b) => b.elo - a.elo
     };
-}
+    const sortiert = (l, nach) => l.spieler.slice().sort((a, b) => VERGLEICH[nach](a, b) || a.name.localeCompare(b.name, 'de'));
 
-function getChartColors() {
-    const isLight = document.body.classList.contains('light-theme');
-    return {
-        textColor: isLight ? '#0f172a' : '#f8fafc',
-        secondaryText: isLight ? '#475569' : '#94a3b8',
-        gridColor: isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)'
-    };
-}
+    /** Unsere Mannschaften in der jeweils neusten Saison jedes Wettbewerbs. */
+    function kacheln() {
+        const raus = [];
+        turniere().forEach(t => { const sa = saisonsVon(t)[0]; ligenVon(t, sa).forEach(li => { const l = liga(t, sa, li); l.eigene.forEach(team => raus.push({ l, team })); }); });
+        return raus;
+    }
 
-async function ladeDaten() {
-    try {
-        const timestamp = new Date().getTime();
-        const fetcher = window.fetchCSVSource || fetch;
-        const [resSsbSpiele, resSsbBretter, resBsvSpiele, resBsvBretter] = await Promise.all([
-            fetcher('data/ssb_spiele.csv').catch(() => null),
-            fetcher('data/ssb_brett_details.csv').catch(() => null),
-            fetcher('data/bsv_spiele.csv').catch(() => null),
-            fetcher('data/bsv_brett_details.csv').catch(() => null)
-        ]);
-
-        rawSpieleRows = [];
-        rawBrettRows = [];
-
-        const spieleResponses = [resSsbSpiele, resBsvSpiele].filter(r => r && r.ok);
-        const bretterResponses = [resSsbBretter, resBsvBretter].filter(r => r && r.ok);
-
-        if (spieleResponses.length === 0 || bretterResponses.length === 0) {
-            throw new Error("Keine CSV-Dateien gefunden");
+    /* ─── Auswahl und Adresse ─────────────────────────────────────────── */
+    const standard = () => ({ team: L.eigene[0] || L.teams[0], runde: L.gespielt || 1 });
+    function waehleLiga(t, sa, li) {
+        if (!turniere().includes(t)) {   // unsere juengste Liga, laufende zuerst
+            const jahr = l => l.saison.slice(0, 4), fertig = l => l.gespielt === l.runden;
+            const k = kacheln().sort((a, b) => (b.l.gespielt > 0) - (a.l.gespielt > 0) || jahr(b.l).localeCompare(jahr(a.l)) || fertig(a.l) - fertig(b.l))[0];
+            if (k) { waehleLiga(k.l.turnier, k.l.saison, k.l.liga); return; }
+            t = turniere()[0];
         }
+        const saisons = saisonsVon(t); if (!saisons.includes(sa)) sa = saisons[0];
+        const ligen = ligenVon(t, sa); if (!ligen.includes(li)) li = ligen.find(x => liga(t, sa, x).eigene.length) || ligen[0];
+        z.turnier = t; z.saison = sa; z.liga = li; L = liga(t, sa, li);
+        const d = standard();
+        z.team = d.team; z.runde = d.runde; z.stand = 0; z.spiel = ''; z.offen = new Set(); z.spieler = null; z.suche = ''; z.alle = false;
+    }
+    function adresse() {
+        const u = new URL(location.pathname, location.href), d = standard(), s = (k, v) => u.searchParams.set(k, v);
+        s('turnier', z.turnier); s('saison', z.saison); s('liga', z.liga);
+        if (z.ansicht !== 'tabelle') s('ansicht', z.ansicht);
+        if (z.team !== d.team) s('team', z.team);
+        if (z.ansicht === 'tabelle') { if (z.stand) s('stand', z.stand); if (z.bild !== 'verlauf') s('bild', z.bild); }
+        // Die Runde steht immer drin: "aktuelle Runde" waere naechste Woche eine andere
+        if (z.ansicht === 'runden') { s('runde', z.runde || 'alle'); if (z.spiel) s('spiel', z.spiel); }
+        if (z.ansicht === 'spieler') { if (z.sort !== 'punkte') s('sort', z.sort); if (z.suche) s('suche', z.suche); }
+        if (z.nur && z.ansicht !== 'tabelle') s('nur', '1');
+        if (z.spieler) { s('spieler', z.spieler.name); s('spielerteam', z.spieler.team); }
+        return u.href;
+    }
+    function merken() { clearTimeout(schreibt); schreibt = setTimeout(() => { try { history.replaceState(null, '', adresse()); } catch (e) { /* gesperrt */ } }, 60); }
+    function adresseLesen() {
+        const p = new URLSearchParams(location.search), g = k => (p.get(k) || '').trim();
+        waehleLiga(g('turnier'), g('saison'), g('liga'));
+        if (ANSICHTEN[g('ansicht')]) z.ansicht = g('ansicht');
+        if (L.teams.includes(g('team'))) z.team = g('team');
+        const st = parseInt(g('stand'), 10); if (st >= 1 && st < L.gespielt) z.stand = st;
+        if (g('bild') === 'kreuz') z.bild = 'kreuz';
+        const r = parseInt(g('runde'), 10); if (g('runde') === 'alle') z.runde = 0; else if (r >= 1 && r <= L.runden) z.runde = r;
+        if (z.runde && L.spiele.some(s => s.runde === z.runde && s.heim === g('spiel'))) { z.spiel = g('spiel'); z.offen.add(z.runde + '|' + z.spiel); }
+        if (SORTEN[g('sort')]) z.sort = g('sort');
+        z.suche = g('suche'); z.nur = g('nur') === '1';
+        z.spieler = L.spieler.find(s => s.name === g('spieler') && (!g('spielerteam') || s.team === g('spielerteam'))) || null;
+    }
 
-        for (const res of spieleResponses) {
-            const csvText = await (window.fetchTextWithEncoding ? window.fetchTextWithEncoding(res) : res.text());
-            await new Promise((resolve) => {
-                Papa.parse(csvText, {
-                    header: true,
-                    delimiter: "",
-                    skipEmptyLines: true,
-                    complete: function(results) {
-                        const validRows = results.data.filter(r => getRowVal(r, 'Heimteam', 'Heim', 'Team_Heim') !== '' || getRowVal(r, 'Gastteam', 'Gast', 'Team_Gast') !== '');
-                        rawSpieleRows = rawSpieleRows.concat(validRows);
-                        resolve();
-                    }
-                });
+    /* ─── Seite zeichnen ──────────────────────────────────────────────── */
+    const teil = k => wurzel.querySelector('[data-teil="' + k + '"]');
+    const form = (lauf, bis, wieviele) => lauf.map((x, r) => ({ x, r })).filter(e => e.x && e.x.res && e.r <= bis).slice(-wieviele)
+        .map(({ x, r }) => '<i class="lc-form ' + x.res + '" title="' + esc('Runde ' + r + ': ' + WORT[x.res] + ' ' + pkt(x.ep) + ':' + pkt(x.epG) + ' gegen ' + x.gegner) + '">' + x.res + '</i>').join('');
+    const datum = e => { const d = String(e.date || '').split('.'); return d.length === 3 ? parseInt(d[0], 10) + '.' + parseInt(d[1], 10) + '.' : e.date; };
+    const teamKlasse = t => (t === z.team ? 'fokus' : '') + (eigen(t) ? ' eigen' : '');
+    const nurText = () => 'Nur ' + (eigen(z.team) ? 'unsere Teams' : esc(z.team));
+    const nurPasst = t => eigen(z.team) ? eigen(t) : t === z.team;
+
+    function kachel({ l, team }) {
+        const e = l.tabelle[l.gespielt].find(x => x.team === team), r = l.lauf.get(team).findIndex(x => x && !x.s.gespielt), n = r > 0 ? l.lauf.get(team)[r] : null, t = n && termin(l, team, r);
+        const an = l === L && z.team === team;
+        return knopf('mannschaft:' + [l.turnier, l.saison, l.liga, team].join('|'), '<span class="lc-k-oben"><b>' + esc(l.turnier) + '</b><small>' + esc(l.saison) + '</small></span><strong>' + esc(team) + '</strong><small class="lc-k-liga">' + esc(l.liga) + '</small>'
+            + '<span class="lc-k-mitte">' + (l.gespielt ? '<em>' + e.rang + '.</em><small>von ' + l.teams.length + '</small><span>' + form(l.lauf.get(team), l.gespielt, 5) + '</span>' : '<small>noch nicht gestartet</small>') + '</span>'
+            + '<small class="lc-k-unten">' + (n ? 'Runde ' + r + (t ? ' am ' + esc(datum(t)) : '') + ' ' + (n.heim ? 'gegen ' : 'bei ') + esc(n.gegner) : 'Saison beendet') + '</small>', 'lc-kachel glass-card' + (an ? ' aktiv' : ''), gedrueckt(an));
+    }
+    function zeichne() {
+        const a = document.activeElement, fokus = a && wurzel.contains(a) ? a.dataset.lc : null, y = window.scrollY;
+        stopp();
+        const pillen = (akt, werte, jetzt, hinweis) => werte.map(w => knopf(akt + ':' + w, esc(w), 'ot-pille' + (w === jetzt ? ' aktiv' : ''), gedrueckt(w === jetzt) + (hinweis && hinweis(w) ? ' title="' + esc(hinweis(w)) + '"' : ''))).join('');
+        const reihe = (name, inhalt) => '<div class="lc-reihe"><span>' + name + '</span><div>' + inhalt + '</div></div>', ligen = ligenVon(z.turnier, z.saison);
+        wurzel.innerHTML = '<h2 class="lc-zwischen">Unsere Mannschaften</h2><div class="lc-kacheln">' + kacheln().map(kachel).join('') + '</div>'
+            + '<div class="lc-wahl">' + reihe('Wettbewerb', pillen('turnier', turniere(), z.turnier, t => LIGANAME[t])) + reihe('Saison', pillen('saison', saisonsVon(z.turnier), z.saison)) + (ligen.length > 1 ? reihe('Liga', pillen('liga', ligen, z.liga)) : '') + '</div>'
+            + '<div class="lc-kopf"><div><h2>' + esc(z.turnier + ' ' + z.saison) + '</h2><p>' + esc(z.liga) + ' · ' + (!L.gespielt ? 'noch keine Runde gespielt' : L.gespielt === L.runden ? 'Schlussstand nach ' + L.runden + ' Runden' : 'nach Runde ' + L.gespielt + ' von ' + L.runden) + '</p></div>'
+            + knopf('link', LINK + '<span>Link kopieren</span>', 'ot-knopf', ' title="Link genau zu dieser Ansicht"') + '</div>'
+            + '<div class="lc-reiter" role="tablist">' + Object.keys(ANSICHTEN).map(k => knopf('ansicht:' + k, ANSICHTEN[k], z.ansicht === k ? 'aktiv' : '', ' role="tab" aria-selected="' + (z.ansicht === k) + '"')).join('') + '</div>'
+            + '<div class="lc-inhalt" data-teil="inhalt"></div>';
+        ({ tabelle: zeichneTabelle, runden: zeichneRunden, spieler: zeichneSpieler })[z.ansicht]();
+        document.title = z.turnier + ' ' + z.saison + ' · Liga-Center | Schach-Rheinfelden';
+        // Am Handy ist die Kachelreihe wischbar: die gewaehlte Mannschaft in die Mitte
+        const reihen = wurzel.querySelector('.lc-kacheln'), aktiv = reihen.querySelector('.aktiv');
+        if (aktiv && reihen.scrollWidth > reihen.clientWidth) reihen.scrollLeft = aktiv.offsetLeft - reihen.offsetLeft - (reihen.clientWidth - aktiv.offsetWidth) / 2;
+        const f = fokus && [...wurzel.querySelectorAll('[data-lc]')].find(e => e.dataset.lc === fokus);
+        if (f) f.focus({ preventScroll: true });
+        if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
+        merken();
+    }
+
+    /* ══ Tabelle ══════════════════════════════════════════════════════════ */
+    function zeichneTabelle() {
+        if (!L.gespielt) { teil('inhalt').innerHTML = '<div class="glass-card lc-leer">Hier wurde noch nicht gespielt. Den Spielplan findest du unter „Runden“.</div>'; return; }
+        const bildKnopf = (k, t) => knopf('bild:' + k, t, z.bild === k ? 'aktiv' : '', gedrueckt(z.bild === k)), r = z.stand || L.gespielt;
+        teil('inhalt').innerHTML = '<div class="lc-regler">' + knopf('spielen', '▶', 'lc-play', ' aria-label="Saison abspielen" title="Saison abspielen"') + '<span>Stand nach Runde</span><div>'
+            + Array.from({ length: L.gespielt }, (_, i) => knopf('stand:' + (i + 1), i + 1, 'lc-runde')).join('') + '</div></div>'
+            + '<div class="lc-zwei"><div class="glass-card lc-karte"><table class="lc-tabelle"><thead><tr><th>Rang</th><th>Mannschaft</th><th class="lc-nurbreit">Form</th><th title="Spiele">Sp.</th><th title="Mannschaftspunkte">MP</th><th title="Einzelpunkte (Brettpunkte)">EP</th></tr></thead><tbody data-teil="zeilen"></tbody></table></div>'
+            + '<div class="glass-card lc-karte"><div class="lc-karte-kopf"><h3>' + (z.bild === 'kreuz' ? 'Kreuztabelle' : 'Platz nach jeder Runde') + '</h3><div class="lc-schalter">' + bildKnopf('verlauf', 'Verlauf') + bildKnopf('kreuz', 'Kreuztabelle') + '</div></div><div data-teil="bild"></div></div></div>'
+            + '<div class="glass-card lc-karte" data-teil="weg"></div>';
+        zeichneWeg(); fuelleTabelle(r, false); zeichneBild(r);
+    }
+    /** Zeilen neu ordnen; mit Gleiten von der alten an die neue Stelle. */
+    function fuelleTabelle(r, gleiten) {
+        const tb = teil('zeilen'), vorher = new Map([...tb.children].map(tr => [tr.dataset.team, tr.getBoundingClientRect().top]));
+        const st = L.tabelle[r], alt = new Map((r > 1 ? L.tabelle[r - 1] : []).map(e => [e.team, e.rang])), max = Math.max(1, ...st.map(e => e.ep));
+        tb.innerHTML = st.map(e => {
+            const d = alt.has(e.team) ? alt.get(e.team) - e.rang : 0, n = Math.abs(d);
+            return '<tr data-team="' + esc(e.team) + '" class="' + teamKlasse(e.team) + '"><td><b>' + e.rang + '</b>' + (d ? '<i class="' + (d > 0 ? 'auf' : 'ab') + '" title="' + n + (n === 1 ? ' Platz ' : ' Plätze ') + (d > 0 ? 'gewonnen' : 'verloren') + '">' + (d > 0 ? '▲' : '▼') + n + '</i>' : '') + '</td>'
+                + '<td>' + knopf('team:' + e.team, esc(e.team), 'lc-team', ' title="Hervorheben"') + '</td><td class="lc-nurbreit">' + form(L.lauf.get(e.team), r, 5) + '</td><td>' + e.sp + '</td><td><b>' + pkt(e.mp) + '</b></td><td><span class="lc-ep"><i style="width:' + (e.ep / max * 100).toFixed(1) + '%"></i><b>' + pkt(e.ep) + '</b></span></td></tr>';
+        }).join('');
+        wurzel.querySelectorAll('.lc-runde').forEach(k => { const an = k.dataset.lc === 'stand:' + r; k.classList.toggle('aktiv', an); k.setAttribute('aria-pressed', String(an)); });
+        if (!gleiten || ruhig()) return;
+        [...tb.children].forEach(tr => {
+            const dy = vorher.has(tr.dataset.team) ? vorher.get(tr.dataset.team) - tr.getBoundingClientRect().top : 0;
+            if (dy && tr.animate) tr.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.25,1)' });
+        });
+    }
+    function setzeStand(r, gleiten) { z.stand = r >= L.gespielt ? 0 : r; fuelleTabelle(r, gleiten); zeichneBild(r); merken(); }
+    function playKnopf(laeuft) { const k = wurzel.querySelector('[data-lc="spielen"]'); if (k) { k.textContent = laeuft ? '❚❚' : '▶'; k.classList.toggle('laeuft', laeuft); k.setAttribute('aria-label', laeuft ? 'Anhalten' : 'Saison abspielen'); } }
+    function stopp() { clearTimeout(uhr); uhr = null; playKnopf(false); }
+    function spielen() {
+        if (uhr) { stopp(); return; }
+        let r = z.stand;   // 0 = Schluss: dann von vorne
+        const weiter = () => { r++; setzeStand(r, true); if (r < L.gespielt) uhr = setTimeout(weiter, TAKT); else stopp(); };
+        playKnopf(true); uhr = setTimeout(weiter, 10);
+    }
+    function zeichneBild(r) {
+        const el = teil('bild'), st = L.tabelle[r];
+        if (z.bild === 'kreuz') {
+            el.innerHTML = '<div class="lc-breit"><table class="lc-kreuz"><thead><tr><th></th><th></th>' + st.map(e => '<th title="' + esc(e.team) + '">' + e.rang + '</th>').join('') + '</tr></thead><tbody>' + st.map(a => '<tr class="' + teamKlasse(a.team) + '"><td>' + a.rang + '</td><th scope="row">' + esc(a.team) + '</th>' + st.map(b => {
+                if (a === b) return '<td class="selbst"></td>';
+                const lf = L.lauf.get(a.team), i = lf.findIndex(x => x && x.gegner === b.team), x = lf[i];
+                if (!x) return '<td></td>';
+                if (!x.res || i > r) return '<td class="offen" title="Runde ' + i + '">·</td>';
+                return '<td>' + knopf('spiel:' + i + '|' + x.s.heim, pkt(x.ep), 'lc-zelle ' + x.res, ' title="' + esc('Runde ' + i + ': ' + a.team + ' – ' + b.team + ' ' + pkt(x.ep) + ':' + pkt(x.epG)) + '"') + '</td>';
+            }).join('') + '</tr>').join('') + '</tbody></table></div><p class="lc-hinweis">Einzelpunkte der Mannschaft links gegen die Mannschaft oben. Antippen öffnet die Begegnung.</p>';
+            return;
+        }
+        const n = L.teams.length, g = L.gespielt, W = Math.max(280, el.clientWidth || 520), zh = 36, H = n * zh + 30, eng = W < 460, lang = eng ? 14 : 23, rechts = eng ? 116 : 172, links = 30;
+        const X = i => g === 1 ? links + 20 : links + (i - 1) / (g - 1) * (W - rechts - links), Y = rg => 4 + (rg - 0.5) * zh, rang = (t, i) => L.tabelle[i].find(e => e.team === t).rang;
+        const kurz = t => t.length > lang ? t.slice(0, lang - 1) + '…' : t, nr = Array.from({ length: g }, (_, i) => i + 1);
+        const pfad = t => nr.map(i => { const x = X(i), y = Y(rang(t, i)); if (i === 1) return 'M' + x + ',' + y; const m = (X(i - 1) + x) / 2; return 'C' + m + ',' + Y(rang(t, i - 1)) + ' ' + m + ',' + y + ' ' + x + ',' + y; }).join('');
+        // Unsere und die hervorgehobene Linie zuletzt, damit sie oben liegen
+        const teams = L.teams.slice().sort((a, b) => (a === z.team) - (b === z.team) || eigen(a) - eigen(b));
+        el.innerHTML = '<svg class="lc-verlauf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Platzierung aller Mannschaften nach jeder Runde"><rect class="jetzt" x="' + (X(r) - 14) + '" y="2" width="28" height="' + (H - 2) + '" rx="14"/>'
+            + nr.map(i => '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle">R' + i + '</text>').join('') + L.teams.map((_, i) => '<text x="2" y="' + (Y(i + 1) + 4) + '">' + (i + 1) + '</text>').join('')
+            + teams.map(t => '<g class="lc-linie ' + teamKlasse(t) + '" data-lc="team:' + esc(t) + '"><title>' + esc(t) + '</title><path class="greif" d="' + pfad(t) + '"/><path d="' + pfad(t) + '"/>' + nr.map(i => '<circle cx="' + X(i) + '" cy="' + Y(rang(t, i)) + '" r="4.5"/>').join('') + '<text x="' + (X(g) + 17) + '" y="' + (Y(rang(t, g)) + 4) + '">' + esc(kurz(t)) + '</text></g>').join('') + '</svg><p class="lc-hinweis">Linie oder Name antippen, um eine Mannschaft hervorzuheben.</p>';
+    }
+    /** Alle Runden der hervorgehobenen Mannschaft auf einen Blick. */
+    function zeichneWeg() {
+        const lf = L.lauf.get(z.team);
+        teil('weg').innerHTML = '<div class="lc-karte-kopf"><h3>' + esc(z.team) + '</h3><small>Runde für Runde – antippen öffnet die Begegnung</small></div><div class="lc-weg">' + Array.from({ length: L.runden }, (_, i) => {
+            const r = i + 1, x = lf[r], t = x && !x.res && termin(L, z.team, r);
+            if (!x) return '<div class="lc-halt frei"><small>Runde ' + r + '</small><em>–</em><span>spielfrei</span></div>';
+            return knopf('spiel:' + r + '|' + x.s.heim, '<small>Runde ' + r + (t ? ' · ' + esc(datum(t)) : '') + '</small><em>' + (x.res ? pkt(x.ep) + ':' + pkt(x.epG) : 'offen') + '</em><span>' + (x.heim ? 'gegen ' : 'bei ') + esc(x.gegner) + '</span>', 'lc-halt ' + (x.res || 'offen'));
+        }).join('') + '</div>';
+    }
+
+    /* ══ Runden ═══════════════════════════════════════════════════════════ */
+    function zeichneRunden() {
+        const nr = Array.from({ length: L.runden }, (_, i) => i + 1), wir = s => eigen(s.heim) || eigen(s.gast);
+        const welche = nr.filter(r => !z.runde || r === z.runde).map(r => ({ r, l: L.spiele.filter(s => s.runde === r && (!z.nur || nurPasst(s.heim) || nurPasst(s.gast))).sort((a, b) => wir(b) - wir(a) || a.heim.localeCompare(b.heim, 'de')) })).filter(e => e.l.length);
+        teil('inhalt').innerHTML = '<div class="lc-regler"><span>Runde</span><div>' + nr.map(r => knopf('runde:' + r, r, 'lc-runde' + (z.runde === r ? ' aktiv' : '') + (r > L.gespielt ? ' kommt' : ''), gedrueckt(z.runde === r) + (r > L.gespielt ? ' title="noch nicht gespielt"' : ''))).join('')
+            + knopf('runde:0', 'Alle', 'lc-runde breit' + (z.runde ? '' : ' aktiv'), gedrueckt(!z.runde)) + '</div>' + haken() + '</div>'
+            + (welche.length ? welche.map(e => (z.runde ? '' : '<h3 class="lc-rundentitel">Runde ' + e.r + '</h3>') + '<div class="lc-spiele">' + e.l.map(spielKarte).join('') + '</div>').join('') : '<div class="glass-card lc-leer">In dieser Runde spielfrei.</div>');
+    }
+    const haken = () => '<label class="lc-haken"><input type="checkbox" data-lc="nur"' + (z.nur ? ' checked' : '') + '>' + nurText() + '</label>';
+    function spielKarte(s) {
+        const k = s.runde + '|' + s.heim, hat = s.gespielt && s.bretter.length > 0, auf = hat && z.offen.has(k), wir = eigen(s.heim) ? s.heim : eigen(s.gast) ? s.gast : '';
+        const rh = !s.gespielt ? '' : s.epH > s.epG ? 'S' : s.epH < s.epG ? 'N' : 'U', rg = { S: 'N', N: 'S', U: 'U', '': '' }[rh], t = !s.gespielt && wir ? termin(L, wir, s.runde) : null;
+        const seite = (team, res) => '<b class="' + res + (eigen(team) ? ' eigen' : '') + '">' + esc(team) + '</b>';
+        const kopf = '<span class="lc-paar">' + seite(s.heim, rh) + '<span class="lc-stand">' + (s.gespielt ? pkt(s.epH) + '<i>:</i>' + pkt(s.epG) : '<small>offen</small>') + '</span>' + seite(s.gast, rg) + '</span>'
+            + (s.gespielt ? '<span class="lc-waage" aria-hidden="true"><i class="' + rh + '" style="width:' + (s.epH / (s.epH + s.epG || 1) * 100).toFixed(1) + '%"></i></span><span class="lc-mp">Mannschaftspunkte ' + pkt(s.mpH) + ':' + pkt(s.mpG) + (hat ? '<em>' + (auf ? 'Bretter schliessen ▴' : 'Bretter zeigen ▾') + '</em>' : '') + '</span>'
+                : '<span class="lc-mp">' + (t ? esc(datum(t) + (t.time ? ', ' + t.time + ' Uhr' : '') + (t.location ? ' · ' + t.location.split(',')[0] : '')) : 'noch nicht gespielt') + '</span>');
+        return '<article class="lc-spiel glass-card' + (wir ? ' wir' : '') + (auf ? ' auf' : '') + '" id="spiel-' + s.runde + '-' + L.teams.indexOf(s.heim) + '">' + (hat ? knopf('klappe:' + k, kopf, 'lc-spielkopf', ' aria-expanded="' + auf + '"') : '<div class="lc-spielkopf">' + kopf + '</div>') + (auf ? brettListe(s) : '') + '</article>';
+    }
+    function brettListe(s) {
+        const wer = (p, team) => farbe(p.farbe) + '<span class="lc-wer">' + (p.name ? knopf('spieler:' + team + '|' + p.name, esc(p.name), 'lc-name') : '<span class="lc-niemand">nicht besetzt</span>') + '<small>' + (p.elo || '–') + '</small></span>';
+        return '<div class="lc-bretter">' + s.bretter.map(b => {
+            const h = b.heim, g = b.gast, sieger = h.p === 1 ? h : g.p === 1 ? g : null, besiegt = sieger === h ? g : h, plus = sieger && !b.kampflos && sieger.elo && besiegt.elo ? besiegt.elo - sieger.elo : 0;
+            return '<div class="lc-brett' + (h.p > g.p ? ' heim' : h.p < g.p ? ' gast' : '') + '"><span class="nr">' + b.nr + '</span><span class="h">' + wer(h, s.heim) + '</span><span class="erg">' + (h.p === null ? '–' : pkt(h.p) + ':' + pkt(g.p)) + (b.kampflos ? '<small>kampflos</small>' : plus >= 100 ? '<small class="ueber" title="Sieg gegen ' + plus + ' Elo mehr">+' + plus + '</small>' : '') + '</span><span class="g">' + wer(g, s.gast) + '</span></div>';
+        }).join('') + '</div>';
+    }
+
+    /* ══ Spieler ══════════════════════════════════════════════════════════ */
+    function zeichneSpieler() {
+        if (!L.spieler.length) { teil('inhalt').innerHTML = '<div class="glass-card lc-leer">Für diese Liga gibt es noch keine Brettresultate.</div>'; return; }
+        teil('inhalt').innerHTML = '<div class="lc-regler"><input type="search" data-lc="suche" placeholder="Spieler oder Team suchen …" aria-label="Spieler oder Team suchen" value="' + esc(z.suche) + '"><div class="lc-schalter">'
+            + Object.keys(SORTEN).map(k => knopf('sort:' + k, SORTEN[k], z.sort === k ? 'aktiv' : '', gedrueckt(z.sort === k))).join('') + '</div>' + haken() + '</div><div class="glass-card lc-karte" data-teil="liste"></div>';
+        fuelleSpieler();
+    }
+    function fuelleSpieler() {
+        const worte = z.suche.toLowerCase().split(/\s+/).filter(Boolean), gefiltert = z.nur || worte.length > 0;
+        const treffer = sortiert(L, z.sort).map((e, i) => ({ e, rang: i + 1 })).filter(({ e }) => (!z.nur || nurPasst(e.team)) && worte.every(w => (e.name + ' ' + e.team).toLowerCase().includes(w)));
+        const zeigen = gefiltert || z.alle ? treffer : treffer.slice(0, SPIELER_ZUERST);
+        teil('liste').innerHTML = !zeigen.length ? '<p class="lc-leer">Niemand gefunden.</p>' : '<ol class="lc-spieler">' + zeigen.map(({ e, rang }) => '<li>' + knopf('spieler:' + e.team + '|' + e.name,
+            '<span class="rang' + (rang <= 3 ? ' oben' : '') + '">' + rang + '.</span><span class="wer"><b>' + esc(e.name) + '</b><small>' + esc(e.team) + (e.elo ? ' · ' + e.elo : '') + '</small></span>'
+            + '<span class="lauf">' + e.spiele.map(s => '<i class="lc-form ' + note(s.p) + '" title="Runde ' + s.runde + '">' + pkt(s.p) + '</i>').join('') + '</span><span class="summe"><b>' + pkt(e.punkte) + '</b><small>aus ' + e.partien + '</small></span><span class="quote"><i style="width:' + e.quote.toFixed(1) + '%"></i><small>' + Math.round(e.quote) + ' %</small></span>', eigen(e.team) ? 'eigen' : '') + '</li>').join('') + '</ol>'
+            + (!gefiltert && treffer.length > SPIELER_ZUERST ? '<p class="lc-mehr">' + knopf('alle', z.alle ? 'Nur die ersten ' + SPIELER_ZUERST : 'Alle ' + treffer.length + ' Spieler zeigen', 'ot-knopf') + '</p>' : '');
+    }
+
+    /* ── Spielerfenster: oeffnet an Ort und Stelle ──────────────────────── */
+    function schliesse(fokusZurueck) {
+        const f = document.getElementById('lc-fenster');
+        z.spieler = null;
+        if (f) f.remove();
+        document.body.style.overflow = '';
+        const k = fokusZurueck && herkunft && [...wurzel.querySelectorAll('[data-lc]')].find(e => e.dataset.lc === herkunft);
+        if (k) k.focus({ preventScroll: true });
+        herkunft = null; merken();
+    }
+    /** Punkte nach jeder gespielten Runde als Treppe nach oben. */
+    function kurve(e) {
+        const W = 640, H = 176, g = Math.max(1, L.gespielt), X = r => 24 + r / g * (W - 48), Y = p => H - 30 - p / Math.max(1, e.punkte) * (H - 66);
+        let summe = 0; const pt = [{ x: X(0), y: Y(0) }].concat(e.spiele.map(s => { summe += s.p; return { x: X(s.runde), y: Y(summe), summe, s }; })), weg = 'M' + pt.map(q => q.x + ',' + q.y).join('L');
+        return '<svg class="lc-kurve" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(e.name + ': ' + pkt(e.punkte) + ' Punkte aus ' + e.partien) + '"><path class="fl" d="' + weg + 'L' + pt[pt.length - 1].x + ',' + Y(0) + 'Z"/><path d="' + weg + '"/>'
+            + pt.slice(1).map(q => '<circle class="' + note(q.s.p) + '" cx="' + q.x + '" cy="' + q.y + '" r="7"/><text class="p" x="' + q.x + '" y="' + (q.y - 14) + '" text-anchor="middle">' + pkt(q.summe) + '</text>').join('')
+            + Array.from({ length: g }, (_, i) => '<text x="' + X(i + 1) + '" y="' + (H - 6) + '" text-anchor="middle">R' + (i + 1) + '</text>').join('') + '</svg>';
+    }
+    function fenster() {
+        const e = z.spieler, mitElo = e.spiele.filter(s => s.elo && !s.kampflos), schnitt = mitElo.length ? Math.round(mitElo.reduce((a, s) => a + s.elo, 0) / mitElo.length) : 0;
+        const mit = c => { const l = e.spiele.filter(s => s.farbe === c && !s.kampflos); return l.length ? pkt(l.reduce((a, s) => a + s.p, 0)) + ' aus ' + l.length : '–'; }, zahlK = (w, t) => '<div><b>' + w + '</b><small>' + t + '</small></div>';
+        let f = document.getElementById('lc-fenster');
+        if (!f) {
+            f = document.createElement('div'); f.id = 'lc-fenster'; f.className = 'modal';
+            f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true'); f.setAttribute('aria-labelledby', 'lc-f-titel');
+            document.body.appendChild(f); document.body.style.overflow = 'hidden';
+            f.addEventListener('click', klick);
+            f.addEventListener('keydown', ev => {
+                if (ev.key === 'Escape') { schliesse(true); return; }
+                if (ev.key !== 'Tab') return;
+                const l = [...f.querySelectorAll('button, a[href]')], i = l.indexOf(document.activeElement), rand = ev.shiftKey ? i <= 0 : i === l.length - 1;
+                if (rand) { ev.preventDefault(); l[ev.shiftKey ? l.length - 1 : 0].focus(); }
             });
         }
-
-        for (const res of bretterResponses) {
-            const csvText = await (window.fetchTextWithEncoding ? window.fetchTextWithEncoding(res) : res.text());
-            await new Promise((resolve) => {
-                Papa.parse(csvText, {
-                    header: true,
-                    delimiter: "",
-                    skipEmptyLines: true,
-                    complete: function(results) {
-                        const validRows = results.data.filter(r => getRowVal(r, 'Weiß', 'Weiss', 'Schwarz') !== '' || getRowVal(r, 'Team_Weiss', 'Team Weiß', 'Team_Weiß', 'Team Weiss', 'Heimteam', 'Team_Schwarz', 'Team Schwarz', 'Gastteam') !== '');
-                        rawBrettRows = rawBrettRows.concat(validRows);
-                        resolve();
-                    }
-                });
-            });
-        }
-
-        initHierarchischeFilter();
-    } catch (error) {
-        console.error("Fehler beim Laden der CSV-Dateien:", error);
-    }
-}
-
-function initHierarchischeFilter() {
-    const elTurnierSelect = document.getElementById("turnierSelect");
-    if (!elTurnierSelect) return;
-
-    const turniere = Array.from(new Set(rawSpieleRows.map(r => (r.Turnier || "SSB").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'de'));
-    elTurnierSelect.innerHTML = "";
-
-    if (turniere.length === 0) {
-        elTurnierSelect.innerHTML = "<option>Keine Daten</option>";
-        return;
-    }
-
-    turniere.forEach(t => {
-        const opt = document.createElement("option");
-        opt.value = t;
-        opt.textContent = t;
-        elTurnierSelect.appendChild(opt);
-    });
-
-    if (isFirstLoad) {
-        const urlTurnier = getUrlParameter('turnier');
-        if (urlTurnier && turniere.includes(urlTurnier)) {
-            elTurnierSelect.value = urlTurnier;
-        }
-    }
-
-    updateSaisonSelect();
-}
-
-function updateSaisonSelect() {
-    const elTurnierSelect = document.getElementById("turnierSelect");
-    const elSaisonSelect = document.getElementById("saisonSelect");
-    if (!elTurnierSelect || !elSaisonSelect) return;
-
-    const selectedTurnier = elTurnierSelect.value;
-    const saisondaten = rawSpieleRows
-        .filter(r => (r.Turnier || "SSB").trim() === selectedTurnier)
-        .map(r => (r.Saison || "Aktuell").trim())
-        .filter(Boolean);
-    
-    const saisons = Array.from(new Set(saisondaten)).sort((a, b) => b.localeCompare(a, 'de'));
-    elSaisonSelect.innerHTML = "";
-
-    saisons.forEach(s => {
-        const opt = document.createElement("option");
-        opt.value = s;
-        opt.textContent = s;
-        elSaisonSelect.appendChild(opt);
-    });
-
-    if (isFirstLoad) {
-        const urlSaison = getUrlParameter('saison');
-        if (urlSaison && saisons.includes(urlSaison)) {
-            elSaisonSelect.value = urlSaison;
-        }
-    }
-
-    updateLigaSelect();
-}
-
-function updateLigaSelect() {
-    const elTurnierSelect = document.getElementById("turnierSelect");
-    const elSaisonSelect = document.getElementById("saisonSelect");
-    const elLigaSelect = document.getElementById("ligaSelect");
-    if (!elTurnierSelect || !elSaisonSelect || !elLigaSelect) return;
-
-    const selectedTurnier = elTurnierSelect.value;
-    const selectedSaison = elSaisonSelect.value;
-
-    const ligadaten = rawSpieleRows
-        .filter(r => (r.Turnier || "SSB").trim() === selectedTurnier && (r.Saison || "Aktuell").trim() === selectedSaison)
-        .map(r => (r.Liga || "Standard").trim())
-        .filter(Boolean);
-    
-    const ligen = Array.from(new Set(ligadaten)).sort((a, b) => a.localeCompare(b, 'de'));
-    elLigaSelect.innerHTML = "";
-
-    ligen.forEach(l => {
-        const opt = document.createElement("option");
-        opt.value = l;
-        opt.textContent = l;
-        elLigaSelect.appendChild(opt);
-    });
-
-    if (isFirstLoad) {
-        const urlLiga = getUrlParameter('liga');
-        if (urlLiga && ligen.includes(urlLiga)) {
-            elLigaSelect.value = urlLiga;
-        }
-        isFirstLoad = false;
-    }
-
-    anwendenFilterUndBerechnen();
-}
-
-function anwendenFilterUndBerechnen() {
-    const elTurnierSelect = document.getElementById("turnierSelect");
-    const elSaisonSelect = document.getElementById("saisonSelect");
-    const elLigaSelect = document.getElementById("ligaSelect");
-    
-    if (!elTurnierSelect || !elSaisonSelect || !elLigaSelect) return;
-
-    const selectedTurnier = elTurnierSelect.value;
-    const selectedSaison = elSaisonSelect.value;
-    const selectedLiga = elLigaSelect.value;
-
-    ligaRunden = {};
-    teamSpielerDaten = {};
-    let maxRundeGefunden = 0;
-
-    const filteredSpiele = rawSpieleRows.filter(r => 
-        (r.Turnier || "SSB").trim() === selectedTurnier && 
-        (r.Saison || "Aktuell").trim() === selectedSaison && 
-        (r.Liga || "Standard").trim() === selectedLiga
-    );
-    aktuelleSpiele = filteredSpiele;
-
-    let maxGespielteRunde = 0;
-
-    filteredSpiele.forEach(row => {
-        const heim = getRowVal(row, 'Heimteam', 'Heim', 'Team_Heim').toString().trim();
-        const gast = getRowVal(row, 'Gastteam', 'Gast', 'Team_Gast').toString().trim();
-        if (!heim || !gast || heim === 'Freilos' || gast === 'Freilos') return;
-
-        if (!ligaRunden[heim]) ligaRunden[heim] = [];
-        if (!ligaRunden[gast]) ligaRunden[gast] = [];
-
-        const rNum = parseInt(row.Runde) - 1;
-        
-        if (!isNaN(rNum) && rNum >= 0) {
-            if (rNum + 1 > maxRundeGefunden) maxRundeGefunden = rNum + 1;
-
-            // Check if this round has actually been played (MP is not '-' or empty)
-            const mpHeimRaw = getRowVal(row, 'MP Heim', 'MP_Heim').toString().replace(/[="]/g, '').trim();
-            const mpGastRaw = getRowVal(row, 'MP Gast', 'MP_Gast').toString().replace(/[="]/g, '').trim();
-            const isPlayed = mpHeimRaw !== '' && mpHeimRaw !== '-' && mpGastRaw !== '' && mpGastRaw !== '-';
-
-            if (isPlayed) {
-                if (rNum + 1 > maxGespielteRunde) maxGespielteRunde = rNum + 1;
-                ligaRunden[heim][rNum] = { 
-                    mp: parseCleanNumber(getRowVal(row, 'MP Heim', 'MP_Heim')), 
-                    bp: parseCleanNumber(getRowVal(row, 'EP Heim', 'EP_Heim')) 
-                };
-                ligaRunden[gast][rNum] = { 
-                    mp: parseCleanNumber(getRowVal(row, 'MP Gast', 'MP_Gast')), 
-                    bp: parseCleanNumber(getRowVal(row, 'EP Gast', 'EP_Gast')) 
-                };
-            }
-        }
-    });
-
-    maxAnzahlRunden = maxRundeGefunden > 0 ? maxRundeGefunden : 7;
-    maxGespielteRunden = maxGespielteRunde > 0 ? maxGespielteRunde : maxAnzahlRunden;
-    updateRundeSelect(maxGespielteRunden);
-
-    const filteredBretter = rawBrettRows.filter(r => 
-        (r.Turnier || "SSB").trim() === selectedTurnier && 
-        (r.Saison || "Aktuell").trim() === selectedSaison && 
-        (r.Liga || "Standard").trim() === selectedLiga
-    );
-    aktuelleBretter = filteredBretter;
-
-    filteredBretter.forEach(row => {
-        const teamW = getRowVal(row, 'Team_Weiss', 'Team Weiß', 'Team_Weiß', 'Team Weiss', 'Heimteam').toString().trim();
-        const teamS = getRowVal(row, 'Team_Schwarz', 'Team Schwarz', 'Gastteam').toString().trim();
-        const rNum = parseInt(row.Runde) - 1;
-        
-        if (isNaN(rNum) || rNum < 0 || teamW === 'Freilos' || teamS === 'Freilos' || (!teamW && !teamS)) return;
-
-        if (teamW && !teamSpielerDaten[teamW]) teamSpielerDaten[teamW] = {};
-        if (teamS && !teamSpielerDaten[teamS]) teamSpielerDaten[teamS] = {};
-
-        const spielerWeiss = getRowVal(row, 'Weiß', 'Weiss').toString().trim();
-        const spielerSchwarz = getRowVal(row, 'Schwarz').toString().trim();
-        
-        const eloWeissVal = getRowVal(row, 'Elo Weiß', 'Elo_Weiss', 'Elo_Weiß', 'Elo Weiss');
-        const eloSchwarzVal = getRowVal(row, 'Elo Schwarz', 'Elo_Schwarz');
-        const eloWeiss = (eloWeissVal && eloWeissVal.toString().trim() !== '') ? eloWeissVal.toString().trim() : "-";
-        const eloSchwarz = (eloSchwarzVal && eloSchwarzVal.toString().trim() !== '') ? eloSchwarzVal.toString().trim() : "-";
-        
-        const parsedResWeiss = parsePlayerResult(row.Ergebnis, true);
-        const parsedResSchwarz = parsePlayerResult(row.Ergebnis, false);
-
-        if (teamW && spielerWeiss) {
-            if (!teamSpielerDaten[teamW][spielerWeiss]) teamSpielerDaten[teamW][spielerWeiss] = { runden: [] };
-            teamSpielerDaten[teamW][spielerWeiss].runden[rNum] = {
-                res: parsedResWeiss ? parsedResWeiss.punkte : null,
-                isForfait: parsedResWeiss ? parsedResWeiss.isForfait : false,
-                color: "W",
-                ownElo: eloWeiss,
-                gegner: spielerSchwarz || "Unbekannt",
-                oppTeam: teamS || "",
-                oppElo: eloSchwarz
-            };
-        }
-
-        if (teamS && spielerSchwarz) {
-            if (!teamSpielerDaten[teamS][spielerSchwarz]) teamSpielerDaten[teamS][spielerSchwarz] = { runden: [] };
-            teamSpielerDaten[teamS][spielerSchwarz].runden[rNum] = {
-                res: parsedResSchwarz ? parsedResSchwarz.punkte : null,
-                isForfait: parsedResSchwarz ? parsedResSchwarz.isForfait : false,
-                color: "S",
-                ownElo: eloSchwarz,
-                gegner: spielerWeiss || "Unbekannt",
-                oppTeam: teamW || "",
-                oppElo: eloWeiss
-            };
-        }
-    });
-
-    initTeamsDropdown();
-    updateGesamtAnsicht();
-    initBegegnungenFilter();
-    initBestenlisteFilter();
-}
-
-function updateRundeSelect(maxFound) {
-    const elRundeSelect = document.getElementById("rundeSelect");
-    if (!elRundeSelect || maxFound <= 0) return;
-    const currentVal = elRundeSelect.value;
-    elRundeSelect.innerHTML = '<option value="alle">Aktueller Stand</option>';
-    for (let i = 0; i < maxFound; i++) {
-        const opt = document.createElement("option");
-        opt.value = i;
-        opt.textContent = `Stand nach Runde ${i + 1}`;
-        elRundeSelect.appendChild(opt);
-    }
-    if (currentVal && Array.from(elRundeSelect.options).some(o => o.value === currentVal)) {
-        elRundeSelect.value = currentVal;
-    }
-}
-
-function initTeamsDropdown() {
-    const elTeamSelect = document.getElementById("teamSelect");
-    if (!elTeamSelect) return;
-    elTeamSelect.innerHTML = "";
-    const teams = Array.from(new Set([...Object.keys(ligaRunden), ...Object.keys(teamSpielerDaten)])).filter(Boolean).sort((a, b) => a.localeCompare(b, 'de'));
-    
-    if (teams.length === 0) {
-        elTeamSelect.innerHTML = "<option>Keine Teams in dieser Liga</option>";
-        ladeSpielerFuerTeam("");
-        return;
-    }
-
-    teams.forEach(team => {
-        const opt = document.createElement("option");
-        opt.value = team;
-        opt.textContent = team;
-        if (!teamSpielerDaten[team] || Object.keys(teamSpielerDaten[team]).length === 0) {
-            opt.textContent += " (Nur Ligadaten)";
-        }
-        elTeamSelect.appendChild(opt);
-    });
-    let defaultTeam = teams[0];
-    const urlTeam = typeof getUrlParameter === 'function' ? getUrlParameter('team') : '';
-    if (typeof isFirstLoad !== 'undefined' && isFirstLoad && urlTeam && teams.includes(urlTeam)) {
-        defaultTeam = urlTeam;
-    } else {
-        const rhyTeam = teams.find(t => t.toLowerCase().includes("rhy"));
-        const rheinfeldenTeam = teams.find(t => t.toLowerCase().includes("rheinfelden"));
-        if (rhyTeam) {
-            defaultTeam = rhyTeam;
-        } else if (rheinfeldenTeam) {
-            defaultTeam = rheinfeldenTeam;
-        }
-    }
-
-    elTeamSelect.value = defaultTeam;
-    ladeSpielerFuerTeam(defaultTeam);
-}
-
-function ladeSpielerFuerTeam(teamName) {
-    const elSpielerSelect = document.getElementById("spielerSelect");
-    if (!elSpielerSelect) return;
-    elSpielerSelect.innerHTML = "";
-    const spielerDesTeams = teamSpielerDaten[teamName];
-    if (spielerDesTeams && Object.keys(spielerDesTeams).length > 0) {
-        elSpielerSelect.disabled = false;
-        Object.keys(spielerDesTeams).sort((a, b) => a.localeCompare(b, 'de')).forEach(name => {
-            const opt = document.createElement("option");
-            opt.value = name;
-            opt.textContent = name;
-            elSpielerSelect.appendChild(opt);
+        f.innerHTML = '<div class="modal-overlay" data-lc="zu"></div><div class="modal-content glass-card">' + knopf('zu', '&times;', 'close-btn', ' aria-label="Schliessen"')
+            + '<div class="lc-f-kopf"><h2 id="lc-f-titel">' + esc(e.name) + '</h2><p><b class="' + (eigen(e.team) ? 'eigen' : '') + '">' + esc(e.team) + '</b> · ' + esc(z.turnier + ' ' + z.saison) + (e.elo ? ' · Wertung ' + e.elo : '') + '</p></div>'
+            + '<div class="lc-f-zahlen">' + zahlK(pkt(e.punkte), 'aus ' + e.partien + (e.partien === 1 ? ' Partie' : ' Partien')) + zahlK(Math.round(e.quote) + ' %', 'Quote') + zahlK(schnitt || '–', 'Ø Wertung der Gegner') + zahlK(mit('w'), 'mit Weiss') + zahlK(mit('s'), 'mit Schwarz') + '</div>' + kurve(e)
+            + '<div class="lc-f-liste">' + e.spiele.map(s => '<div>' + knopf('begegnung:' + s.runde + '|' + s.s.heim, 'Runde ' + s.runde + '<small>Brett ' + s.brett + '</small>', 'lc-f-runde', ' title="Begegnung öffnen"') + farbe(s.farbe) + '<span class="geg">' + (s.gegner ? knopf('spieler:' + s.gegnerteam + '|' + s.gegner, esc(s.gegner), 'lc-name') : '<span class="lc-niemand">kein Gegner</span>') + '<small>' + esc(s.gegnerteam) + (s.kampflos ? ' · kampflos' : '') + '</small></span>'
+                + '<span class="elo">' + (s.elo || '–') + (s.elo && s.ich ? '<small>' + (s.elo >= s.ich ? '+' : '−') + Math.abs(s.elo - s.ich) + '</small>' : '') + '</span><i class="lc-form ' + note(s.p) + '">' + pkt(s.p) + '</i></div>').join('') + '</div>'
+            + '<div class="lc-f-fuss">' + knopf('link', LINK + '<span>Link kopieren</span>', 'ot-knopf') + '<span data-teil="bl"></span></div></div>';
+        f.querySelector('.close-btn').focus({ preventScroll: true });
+        // Eigene Leute: weiter zur ganzen Laufbahn, sofern sie in der Bestenliste stehen
+        if (eigen(e.team)) window.bestenlisteBilanzen().then(m => {
+            if (z.spieler === e && m.has(window.namensSchluessel(e.name))) f.querySelector('[data-teil="bl"]').innerHTML = '<a class="ot-knopf" href="bestenliste.html?spieler=' + encodeURIComponent(e.name) + '">Ganze Laufbahn</a>';
         });
-    } else {
-        elSpielerSelect.disabled = true;
-        elSpielerSelect.innerHTML = "<option>Keine Spielerdaten hinterlegt</option>";
+        merken();
     }
-    updateSpielerBereich();
-}
 
-function berechneLigaStand(rundenLimit) {
-    let ligaLive = [];
-    Object.keys(ligaRunden).forEach(team => {
-        let mpTotal = 0;
-        let bpTotal = 0;
-        let spieleAnzahl = 0;
-        const runden = ligaRunden[team];
-        const anzahlRunden = runden.length;
-        const maxRunde = rundenLimit === "alle" ? anzahlRunden : parseInt(rundenLimit) + 1;
-        
-        for (let i = 0; i < maxRunde; i++) {
-            if (runden[i]) {
-                mpTotal += runden[i].mp;
-                bpTotal += runden[i].bp;
-                spieleAnzahl++;
-            }
+    /* ─── Bedienung ───────────────────────────────────────────────────── */
+    function zumSpiel() { const el = document.getElementById('spiel-' + z.runde + '-' + L.teams.indexOf(z.spiel)); if (el) el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.7 ? 'start' : 'center', behavior: ruhig() ? 'auto' : 'smooth' }); }
+    function oeffneSpiel(kenn) {
+        const i = kenn.indexOf('|');
+        z.ansicht = 'runden'; z.runde = Number(kenn.slice(0, i)); z.spiel = kenn.slice(i + 1); z.offen = new Set([kenn]); z.nur = false;
+        zeichne(); zumSpiel();
+    }
+    async function linkKopieren(k) {
+        const u = adresse(), s = k.querySelector('span');
+        try { await navigator.clipboard.writeText(u); } catch (e) { window.prompt('Link kopieren:', u); return; }
+        clearTimeout(kopiert); s.textContent = 'Kopiert ✓'; kopiert = setTimeout(() => { s.textContent = 'Link kopieren'; }, 1800);
+    }
+    function waehleTeam(t) {
+        z.team = t;
+        const r = z.stand || L.gespielt;
+        fuelleTabelle(r, false); zeichneBild(r); zeichneWeg(); merken();
+        wurzel.querySelectorAll('.lc-kachel').forEach(k => { const an = k.dataset.lc === 'mannschaft:' + [z.turnier, z.saison, z.liga, t].join('|'); k.classList.toggle('aktiv', an); k.setAttribute('aria-pressed', String(an)); });
+        const f = [...teil('zeilen').querySelectorAll('.lc-team')].find(k => k.dataset.lc === 'team:' + t); if (f) f.focus({ preventScroll: true });
+    }
+    function klick(ev) {
+        const k = ev.target.closest('[data-lc]');
+        if (!k || k.tagName === 'INPUT') return;
+        const i = k.dataset.lc.indexOf(':'), akt = i < 0 ? k.dataset.lc : k.dataset.lc.slice(0, i), w = i < 0 ? '' : k.dataset.lc.slice(i + 1);
+        switch (akt) {
+            case 'mannschaft': { const t = w.split('|'); waehleLiga(t[0], t[1], t[2]); z.team = t[3]; zeichne(); break; }
+            case 'turnier': waehleLiga(w); zeichne(); break;
+            case 'saison': waehleLiga(z.turnier, w); zeichne(); break;
+            case 'liga': waehleLiga(z.turnier, z.saison, w); zeichne(); break;
+            case 'ansicht': z.ansicht = w; zeichne(); break;
+            case 'stand': stopp(); setzeStand(Number(w), true); break;
+            case 'spielen': spielen(); break;
+            case 'bild': z.bild = w; zeichne(); break;
+            case 'team': waehleTeam(w); break;
+            case 'runde': z.runde = Number(w); z.spiel = ''; z.offen = new Set(); zeichne(); break;
+            case 'klappe': { const heim = w.slice(w.indexOf('|') + 1), auf = !z.offen.delete(w); if (auf) z.offen.add(w); if (auf && z.runde) z.spiel = heim; else if (z.spiel === heim) z.spiel = ''; zeichne(); break; }
+            case 'spiel': oeffneSpiel(w); break;
+            case 'begegnung': schliesse(false); oeffneSpiel(w); break;
+            case 'sort': z.sort = w; zeichne(); break;
+            case 'alle': z.alle = !z.alle; fuelleSpieler(); break;
+            case 'spieler': { const e = L.spieler.find(s => s.team + '|' + s.name === w); if (e) { if (!z.spieler) herkunft = k.dataset.lc; z.spieler = e; fenster(); } break; }
+            case 'zu': schliesse(true); break;
+            case 'link': linkKopieren(k); break;
         }
-        ligaLive.push({ mannschaft: team, spiele: spieleAnzahl, mp: mpTotal, bp: bpTotal });
-    });
-    
-    ligaLive.sort((a, b) => {
-        if (b.mp !== a.mp) return b.mp - a.mp;
-        if (b.bp !== a.bp) return b.bp - a.bp;
-        if (a.spiele !== b.spiele) return a.spiele - b.spiele;
-        return a.mannschaft.localeCompare(b.mannschaft, 'de');
-    });
-    
-    ligaLive.forEach((t, i) => t.rang = i + 1);
-    return ligaLive;
-}
-
-function updateGesamtAnsicht() {
-    const tbody = document.getElementById("ligaTbody");
-    const canvas = document.getElementById('teamsChart');
-    if (!tbody || !canvas) return;
-
-    if (Object.keys(ligaRunden).length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-secondary);">Keine Tabellendaten für diese Liga-Auswahl vorhanden.</td></tr>`;
-        if (chartTeamsInstance) { chartTeamsInstance.destroy(); chartTeamsInstance = null; }
-        updateSpielerBereich();
-        return;
     }
 
-    const elRundeSelect = document.getElementById("rundeSelect");
-    const elTeamSelect = document.getElementById("teamSelect");
-    if (!elRundeSelect || !elTeamSelect) return;
-
-    const limit = elRundeSelect.value;
-    const titelText = limit === "alle" ? "Aktueller Stand" : `Stand nach Runde ${parseInt(limit) + 1}`;
-    const tabellenTitel = document.getElementById("tabellenTitel");
-    if (tabellenTitel) tabellenTitel.textContent = `Ligatabelle (${titelText})`;
-
-    const ligaDaten = berechneLigaStand(limit);
-    const aktivesTeam = elTeamSelect.value;
-    // Alle unsere Teams hervorheben, nicht nur das gewaehlte (siehe fokusPruefer_).
-    const imFokus = fokusPruefer_(aktivesTeam);
-    tbody.innerHTML = "";
-    
-    const labels = [];
-    const dataMP = [];
-    const dataEP = [];
-    const bgColorsMP = [];
-    const bgColorsEP = [];
-
-    ligaDaten.forEach(team => {
-        labels.push(team.mannschaft);
-        dataMP.push(team.mp);
-        dataEP.push(team.bp);
-        
-        const isAktiv = imFokus(team.mannschaft);
-        
-        bgColorsMP.push(isAktiv ? '#d4af37' : 'rgba(212, 175, 55, 0.35)'); 
-        bgColorsEP.push(isAktiv ? '#10b981' : 'rgba(16, 185, 129, 0.35)'); 
-
-        const tr = document.createElement("tr");
-        if (isAktiv) tr.className = "active-team";
-        tr.innerHTML = `
-            <td style="text-align: center; font-weight: 700; color: var(--text-secondary);">${team.rang}</td>
-            <td style="font-weight: 600; color: var(--text-primary);">${team.mannschaft}</td>
-            <td style="text-align: center; font-weight: 600; color: var(--text-secondary);">${team.spiele}</td>
-            <td style="text-align: center; font-weight: 700; color: ${isAktiv ? '#d4af37' : 'var(--text-primary)'};">${team.mp}</td>
-            <td style="text-align: center; font-weight: 600; color: ${isAktiv ? '#10b981' : 'var(--text-secondary)'};">${team.bp}</td>
-        `;
-        tbody.appendChild(tr);
-    });
-
-    const ctx = canvas.getContext('2d');
-    if (chartTeamsInstance) chartTeamsInstance.destroy();
-    
-    const colors = getChartColors();
-    
-    chartTeamsInstance = new Chart(ctx, {
-        type: 'bar',
-        data: { 
-            labels: labels, 
-            datasets: [
-                { label: 'Matchpunkte (MP)', data: dataMP, backgroundColor: bgColorsMP, borderRadius: 4 },
-                { label: 'Einzelpunkte (EP)', data: dataEP, backgroundColor: bgColorsEP, borderRadius: 4 }
-            ] 
-        },
-        options: {
-            responsive: true, 
-            maintainAspectRatio: false, 
-            plugins: { 
-                legend: { 
-                    display: true,
-                    position: 'top',
-                    labels: { color: colors.textColor, font: { family: 'Outfit, sans-serif', size: 12, weight: '600' } }
-                } 
-            },
-            scales: { 
-                y: { grid: { color: colors.gridColor }, ticks: { color: colors.secondaryText, font: { family: 'Outfit, sans-serif' } } },
-                x: { grid: { display: false }, ticks: { color: colors.textColor, font: { family: 'Outfit, sans-serif', size: 11, weight: '600' } } }
-            }
-        }
-    });
-
-    updateSpielerBereich();
-}
-
-function updateSpielerBereich() {
-    const elTeamSelect = document.getElementById("teamSelect");
-    const elSpielerSelect = document.getElementById("spielerSelect");
-    const elRundeSelect = document.getElementById("rundeSelect");
-    const tbody = document.getElementById("spielerTbody");
-    const spielerTitel = document.getElementById("spielerTitel");
-    if (!elTeamSelect || !elSpielerSelect || !elRundeSelect || !tbody || !spielerTitel) return;
-
-    const teamName = elTeamSelect.value;
-    const spielerName = elSpielerSelect.value;
-    const limit = elRundeSelect.value;
-    const maxRunde = limit === "alle" ? maxGespielteRunden : parseInt(limit) + 1;
-    
-    tbody.innerHTML = "";
-    let kumuliertArray = [];
-
-    if (!teamName || !spielerName || !teamSpielerDaten[teamName] || !teamSpielerDaten[teamName][spielerName]) {
-        spielerTitel.textContent = "Spieler-Analyse (Keine Daten vorhanden)";
-        if (chartPlayerInstance) { chartPlayerInstance.destroy(); chartPlayerInstance = null; }
-        return;
-    }
-
-    const daten = teamSpielerDaten[teamName][spielerName];
-    spielerTitel.textContent = `Detailansicht: ${spielerName}`;
-
-    let summe = 0;
-
-    for (let i = 0; i < maxGespielteRunden; i++) {
-        const tr = document.createElement("tr");
-        
-        if (i >= maxRunde) {
-            tr.innerHTML = `
-                <td style="font-weight: 600; color: var(--text-secondary);">${rundenNamen[i] || 'R'+(i+1)}</td>
-                <td style="text-align: center; color: var(--text-secondary);">-</td>
-                <td style="text-align: center; color: var(--text-secondary);">-</td>
-                <td style="color: var(--text-secondary);">-</td>
-                <td style="text-align: center; color: var(--text-secondary);">-</td>
-                <td style="text-align: center;"><span style="color: var(--text-secondary);">-</span></td>
-                <td style="text-align: right; color: var(--text-secondary);">-</td>
-            `;
-            kumuliertArray.push(null);
-        } else {
-            const rundeDaten = (daten.runden && daten.runden.length > i) ? daten.runden[i] : null;
-            
-            if (rundeDaten && rundeDaten.res !== null && rundeDaten.res !== undefined) {
-                const pkt = rundeDaten.res;
-                const isForfait = rundeDaten.isForfait;
-                const farbe = rundeDaten.color;
-                const ownElo = rundeDaten.ownElo || "-";
-                const gegner = rundeDaten.gegner || "Unbekannt";
-                const oppTeam = rundeDaten.oppTeam || "";
-                const oppElo = rundeDaten.oppElo || "-";
-                
-                summe += pkt;
-                kumuliertArray.push(summe);
-                
-                const colorDot = farbe === "W" 
-                    ? `<span class="color-dot-w" title="Weiß"></span>` 
-                    : `<span class="color-dot-s" title="Schwarz"></span>`;
-                
-                let badgeCls = "badge-res badge-draw";
-                let text = "0.5";
-                if (pkt === 1.0) { badgeCls = "badge-res badge-win"; text = "1"; }
-                if (pkt === 0.0) { badgeCls = "badge-res badge-loss"; text = "0"; }
-                if (isForfait) { text += " (F)"; }
-
-                const safeOppTeam = oppTeam.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                const safeGegner = gegner.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-
-                tr.innerHTML = `
-                    <td style="font-weight: 600; color: var(--text-primary);">${rundenNamen[i] || 'R'+(i+1)}</td>
-                    <td style="text-align: center;">${colorDot}</td>
-                    <td style="text-align: center; color: var(--accent-color); font-weight: 600;">${ownElo}</td>
-                    <td style="font-weight: 600; color: var(--text-primary); max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: color 0.2s;"
-                        onclick="analysiereSpielerAusBestenliste('${safeOppTeam}', '${safeGegner}')"
-                        onmouseover="this.style.color='var(--accent-color)'" onmouseout="this.style.color='var(--text-primary)'"
-                        title="Klicken für Detailansicht von ${gegner}">${gegner}</td>
-                    <td style="text-align: center; color: var(--text-secondary);">${oppElo}</td>
-                    <td style="text-align: center;"><span class="${badgeCls}">${text}</span></td>
-                    <td style="text-align: right; font-weight: 700; color: var(--accent-color); font-size: 1.05rem;">${summe}</td>
-                `;
-            } else {
-                kumuliertArray.push(null);
-                tr.innerHTML = `
-                    <td style="font-weight: 600; color: var(--text-secondary);">${rundenNamen[i] || 'R'+(i+1)}</td>
-                    <td style="text-align: center; color: var(--text-secondary);">-</td>
-                    <td style="text-align: center; color: var(--text-secondary);">-</td>
-                    <td style="color: var(--text-secondary); font-style: italic;">Ausgesetzt</td>
-                    <td style="text-align: center; color: var(--text-secondary);">-</td>
-                    <td style="text-align: center;"><span style="color: var(--text-secondary);">-</span></td>
-                    <td style="text-align: right; font-weight: 700; color: var(--text-secondary);">${summe}</td>
-                `;
-            }
-        }
-        tbody.appendChild(tr);
-    }
-
-    zeichneFormkurve(kumuliertArray);
-}
-
-function zeichneFormkurve(kumuliert) {
-    const canvas = document.getElementById('playerChart');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (chartPlayerInstance) chartPlayerInstance.destroy();
-    
-    const colors = getChartColors();
-    
-    chartPlayerInstance = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: rundenNamen.slice(0, maxGespielteRunden),
-            datasets: [{
-                data: kumuliert,
-                borderColor: '#d4af37',
-                backgroundColor: 'rgba(212, 175, 55, 0.15)',
-                borderWidth: 3,
-                pointBackgroundColor: colors.textColor,
-                pointBorderColor: '#d4af37',
-                pointBorderWidth: 2,
-                pointRadius: 6,
-                pointHoverRadius: 8,
-                fill: true,
-                tension: 0.3,
-                spanGaps: true
-            }]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-            scales: {
-                y: { 
-                    beginAtZero: true,
-                    grid: { color: colors.gridColor }, 
-                    ticks: { stepSize: 0.5, color: colors.secondaryText, font: { family: 'Outfit, sans-serif' } } 
-                },
-                x: { grid: { display: false }, ticks: { color: colors.textColor, font: { family: 'Outfit, sans-serif', weight: '600' } } }
-            }
-        }
-    });
-}
-
-// --- BEGEGNUNGEN & MATCH-CENTER ---
-function initBegegnungenFilter() {
-    const elRundeSelect = document.getElementById("begegnungRundeSelect");
-    if (!elRundeSelect) return;
-
-    const runden = Array.from(new Set(aktuelleSpiele.map(r => parseInt(r.Runde)).filter(n => !isNaN(n)))).sort((a, b) => a - b);
-    const currentVal = elRundeSelect.value;
-    elRundeSelect.innerHTML = '<option value="alle">Alle Runden anzeigen</option>';
-
-    let latestPlayedRound = null;
-    runden.forEach(r => {
-        const hasPlayed = aktuelleSpiele.some(m => {
-            if (String(m.Runde) !== String(r)) return false;
-            const mp = getRowVal(m, 'MP Heim', 'MP_Heim').toString().replace(/[="]/g, '').trim();
-            return mp !== '' && mp !== '-';
-        });
-        if (hasPlayed) latestPlayedRound = r;
-    });
-    if (latestPlayedRound === null && runden.length > 0) {
-        latestPlayedRound = runden[0];
-    }
-
-    runden.forEach(r => {
-        const opt = document.createElement("option");
-        opt.value = r;
-        opt.textContent = `Runde ${r}`;
-        elRundeSelect.appendChild(opt);
-    });
-
-    if (currentVal && Array.from(elRundeSelect.options).some(o => String(o.value) === String(currentVal))) {
-        elRundeSelect.value = currentVal;
-    } else if (latestPlayedRound !== null) {
-        elRundeSelect.value = latestPlayedRound;
-    }
-
-    renderBegegnungen();
-}
-
-/* ═══════════════════════════════════════════════════════════════════════
-   UNSERE MANNSCHAFTEN
-
-   Spielen zwei unserer Mannschaften in derselben Liga (SK Rheinfelden 1 und
-   2 in der Bezirksklasse), gehoeren beide hervorgehoben - und beide in den
-   Filter "Nur unsere Teams". Bisher galt nur das EINE Team aus dem
-   Auswahlfeld "Team-Fokus"; das andere stand da wie ein fremder Verein.
-
-   Erkannt werden unsere Teams an Namensbestandteilen. Sie stehen im
-   Infoblatt unter "ligacenter.eigeneTeams" (mit Komma getrennt - ein
-   Semikolon wuerde die CSV in weitere Spalten aufteilen), weil die
-   Verbaende uns verschieden schreiben: "SK Rheinfelden 1", "Rhy 1",
-   "Rhy-Rheinfelden 1", "Rhy Rheinfelden 2". Fehlt die Zeile, gilt die
-   Vorgabe unten. Verglichen wird wortweise - "Rhy" trifft "Rhy 1", aber
-   keinen Verein, in dessen Namen zufaellig die Buchstaben r-h-y stehen.
-   ═══════════════════════════════════════════════════════════════════════ */
-
-const EIGENE_TEAMS_VORGABE = ['Rheinfelden', 'Rhy', 'Rhf'];
-
-function eigeneTeamWoerter_() {
-    const info = window.globalInfoData || {};
-    const lc = info.ligacenter || info.ligaCenter || {};
-    const roh = String(lc.eigeneteams || lc.eigeneTeams || '').trim();
-    return (roh ? roh.split(/[;,]/) : EIGENE_TEAMS_VORGABE)
-        .map(w => w.trim().toLowerCase())
-        .filter(Boolean);
-}
-
-function istEigenesTeam(name) {
-    // In Woerter zerlegen (Leerzeichen, Bindestrich, Punkt …) und vergleichen.
-    const woerter = String(name || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    return eigeneTeamWoerter_().some(w => woerter.includes(w));
-}
-
-/**
- * Wer zum Fokus gehoert.
- * Ist im Auswahlfeld eines UNSERER Teams gewaehlt, sind es alle unsere Teams.
- * Hat jemand bewusst einen fremden Verein gewaehlt (um ihn anzuschauen), ist
- * es genau dieser - sonst liesse sich ein Gegner gar nicht mehr fokussieren.
- */
-function fokusPruefer_(fokusTeam) {
-    if (fokusTeam && istEigenesTeam(fokusTeam)) return t => istEigenesTeam(t);
-    return t => !!fokusTeam && t === fokusTeam;
-}
-
-function renderBegegnungen() {
-    const container = document.getElementById("begegnungenContainer");
-    const elRundeSelect = document.getElementById("begegnungRundeSelect");
-    const elTeamFilter = document.getElementById("begegnungTeamFilterCheckbox");
-    const elTeamSelect = document.getElementById("teamSelect");
-    if (!container) return;
-
-    const selectedRunde = elRundeSelect ? elRundeSelect.value : "alle";
-    const nurFokusTeam = elTeamFilter ? elTeamFilter.checked : false;
-    const fokusTeam = elTeamSelect ? elTeamSelect.value : "";
-    const imFokus = fokusPruefer_(fokusTeam);
-
-    // Die Beschriftung sagt, was der Haken tut.
-    const elFilterLabel = document.getElementById("begegnungTeamFilterLabel");
-    if (elFilterLabel) {
-        elFilterLabel.textContent = istEigenesTeam(fokusTeam) ? "Nur unsere Teams" : "Nur Fokus-Team";
-    }
-
-    let matches = aktuelleSpiele.filter(r => {
-        const heim = getRowVal(r, 'Heimteam', 'Heim', 'Team_Heim').toString().trim();
-        const gast = getRowVal(r, 'Gastteam', 'Gast', 'Team_Gast').toString().trim();
-        if (!heim || !gast || heim === 'Freilos' || gast === 'Freilos') return false;
-        if (selectedRunde !== "alle" && String(r.Runde).trim() !== String(selectedRunde).trim()) return false;
-        if (nurFokusTeam && fokusTeam && !imFokus(heim) && !imFokus(gast)) return false;
-        return true;
-    });
-
-    if (matches.length === 0) {
-        container.innerHTML = `<div style="padding: 2.2rem; text-align: center; color: var(--text-secondary); background: var(--table-bg); border-radius: 12px; border: 1px solid var(--glass-border);">Keine Begegnungen für diese Filterauswahl gefunden.</div>`;
-        return;
-    }
-
-    matches.sort((a, b) => {
-        const rA = parseInt(a.Runde) || 0;
-        const rB = parseInt(b.Runde) || 0;
-        if (rA !== rB) return rA - rB;
-        return getRowVal(a, 'Heimteam', 'Heim').toString().localeCompare(getRowVal(b, 'Heimteam', 'Heim'), 'de');
-    });
-
-    let latestPlayedRound = null;
-    matches.forEach(m => {
-        const mp = getRowVal(m, 'MP Heim', 'MP_Heim').toString().replace(/[="]/g, '').trim();
-        if (mp !== '' && mp !== '-') {
-            const r = parseInt(m.Runde);
-            if (!isNaN(r) && (latestPlayedRound === null || r > latestPlayedRound)) {
-                latestPlayedRound = r;
-            }
-        }
-    });
-    if (latestPlayedRound === null && matches.length > 0) {
-        latestPlayedRound = parseInt(matches[0].Runde);
-    }
-
-    container.innerHTML = "";
-    let lastRunde = null;
-    let currentRoundContainer = container;
-
-    matches.forEach((match, idx) => {
-        const rNum = String(match.Runde || '').trim();
-        if (rNum !== lastRunde) {
-            lastRunde = rNum;
-            const startExpanded = (selectedRunde !== "alle");
-            const rHeader = document.createElement("div");
-            rHeader.className = "round-accordion-header";
-            rHeader.onclick = () => toggleRoundAccordion(rNum);
-            rHeader.innerHTML = `
-                <span>Runde ${rNum}</span>
-                <span id="round-icon-${rNum}" style="color: var(--accent-color); font-size: 0.85rem;">${startExpanded ? '▲ Einklappen' : '▼ Ausklappen'}</span>
-            `;
-            container.appendChild(rHeader);
-
-            const rBody = document.createElement("div");
-            rBody.className = `round-accordion-body ${startExpanded ? '' : 'hidden'}`;
-            rBody.id = `round-body-${rNum}`;
-            container.appendChild(rBody);
-            currentRoundContainer = rBody;
-        }
-
-        const heim = getRowVal(match, 'Heimteam', 'Heim', 'Team_Heim').toString().trim();
-        const gast = getRowVal(match, 'Gastteam', 'Gast', 'Team_Gast').toString().trim();
-        const mpHeimRaw = getRowVal(match, 'MP Heim', 'MP_Heim').toString().replace(/[="]/g, '').trim();
-        const mpGastRaw = getRowVal(match, 'MP Gast', 'MP_Gast').toString().replace(/[="]/g, '').trim();
-        const epHeimRaw = getRowVal(match, 'EP Heim', 'EP_Heim').toString().replace(/[="]/g, '').trim();
-        const epGastRaw = getRowVal(match, 'EP Gast', 'EP_Gast').toString().replace(/[="]/g, '').trim();
-
-        const isHeimAktiv = imFokus(heim);
-        const isGastAktiv = imFokus(gast);
-
-        const epDisplay = (epHeimRaw !== '' && epGastRaw !== '' && epHeimRaw !== '-') ? `${epHeimRaw} : ${epGastRaw}` : '- : -';
-        
-        let mpBadgeStyle = "";
-        let mpDisplay = "Offen";
-        if (mpHeimRaw !== '' && mpGastRaw !== '' && mpHeimRaw !== '-') {
-            mpDisplay = `${mpHeimRaw} : ${mpGastRaw}`;
-            const numH = parseFloat(mpHeimRaw);
-            const numG = parseFloat(mpGastRaw);
-            if (!isNaN(numH) && !isNaN(numG)) {
-                if (numH > numG) {
-                    mpBadgeStyle = "background: linear-gradient(90deg, rgba(16,185,129,0.3), rgba(239,68,68,0.3));";
-                } else if (numH < numG) {
-                    mpBadgeStyle = "background: linear-gradient(90deg, rgba(239,68,68,0.3), rgba(16,185,129,0.3));";
-                }
-            }
-        }
-
-        const matchId = `match-card-${idx}`;
-        const card = document.createElement("div");
-        card.className = "match-card";
-
-        const bretter = aktuelleBretter.filter(br => {
-            if (String(br.Runde).trim() !== String(rNum).trim()) return false;
-            const tw = getRowVal(br, 'Team_Weiss', 'Team Weiß', 'Team_Weiß', 'Team Weiss', 'Heimteam').toString().trim();
-            const ts = getRowVal(br, 'Team_Schwarz', 'Team Schwarz', 'Gastteam').toString().trim();
-            return (tw === heim && ts === gast) || (tw === gast && ts === heim);
+    async function start() {
+        wurzel = document.getElementById('liga-center');
+        if (!wurzel) return;
+        const jahr = document.getElementById('current-year'); if (jahr) jahr.textContent = new Date().getFullYear();
+        wurzel.innerHTML = '<div class="glass-card lc-leer">Lade Ligadaten …</div>';
+        try { await laden(); } catch (e) { console.error('Liga-Center:', e); wurzel.innerHTML = '<div class="glass-card lc-leer">Die Ligadaten konnten nicht geladen werden. Bitte versuche es später nochmal.</div>'; return; }
+        adresseLesen();
+        zeichne();
+        if (z.spieler) fenster();
+        wurzel.addEventListener('click', klick);
+        wurzel.addEventListener('input', ev => { if (ev.target.dataset.lc === 'suche') { z.suche = ev.target.value.trim(); fuelleSpieler(); merken(); } });
+        wurzel.addEventListener('change', ev => { if (ev.target.dataset.lc === 'nur') { z.nur = ev.target.checked; zeichne(); } });
+        let breite = wurzel.clientWidth, warte = null;
+        window.addEventListener('resize', () => {
+            if (wurzel.clientWidth === breite) return;
+            breite = wurzel.clientWidth; clearTimeout(warte);
+            warte = setTimeout(() => { if (z.ansicht === 'tabelle' && L.gespielt) zeichneBild(z.stand || L.gespielt); }, 150);
         });
 
-        bretter.sort((a, b) => (parseInt(a.Brett) || 0) - (parseInt(b.Brett) || 0));
-
-        let brettRowsHtml = "";
-        if (bretter.length > 0) {
-            bretter.forEach((br, bIdx) => {
-                const brettNr = br.Brett || (bIdx + 1);
-                const spielerW = getRowVal(br, 'Weiß', 'Weiss').toString().trim() || '-';
-                const eloW = getRowVal(br, 'Elo Weiß', 'Elo_Weiss', 'Elo_Weiß', 'Elo Weiss').toString().trim() || '-';
-                const teamW = getRowVal(br, 'Team_Weiss', 'Team Weiß', 'Team_Weiß', 'Team Weiss', 'Heimteam').toString().trim() || '';
-                const spielerS = getRowVal(br, 'Schwarz').toString().trim() || '-';
-                const eloS = getRowVal(br, 'Elo Schwarz', 'Elo_Schwarz').toString().trim() || '-';
-                const teamS = getRowVal(br, 'Team_Schwarz', 'Team Schwarz', 'Gastteam').toString().trim() || '';
-                
-                let resClean = getRowVal(br, 'Ergebnis').toString().replace(/[="]/g, '').trim() || '-';
-
-                const isWeissHeim = (teamW === heim);
-                const spielerHeim = isWeissHeim ? spielerW : spielerS;
-                const eloHeim = isWeissHeim ? eloW : eloS;
-                const pieceHeim = isWeissHeim ? '<span class="color-dot-w" title="Weiß" style="margin-right: 8px;"></span>' : '<span class="color-dot-s" title="Schwarz" style="margin-right: 8px;"></span>';
-
-                const spielerGast = isWeissHeim ? spielerS : spielerW;
-                const eloGast = isWeissHeim ? eloS : eloW;
-                const pieceGast = isWeissHeim ? '<span class="color-dot-s" title="Schwarz" style="margin-right: 8px;"></span>' : '<span class="color-dot-w" title="Weiß" style="margin-right: 8px;"></span>';
-
-                // Convert raw CSV result to chess notation (Heim : Gast)
-                let resDisplay = resClean;
-                let isForfait = false;
-                const resParts = resClean.replace(/\s/g, '').split('-');
-                if (resParts.length === 2) {
-                    let wVal = parseInt(resParts[0]);
-                    let bVal = parseInt(resParts[1]);
-                    if (!isNaN(wVal) && !isNaN(bVal)) {
-                        // Forfait detection
-                        if (wVal === 6 && bVal === 4) { wVal = 2; bVal = 0; isForfait = true; }
-                        else if (wVal === 4 && bVal === 6) { wVal = 0; bVal = 2; isForfait = true; }
-                        
-                        // Convert internal scores to chess points
-                        // 2 = 1 (win), 1 = 0.5 (draw), 0 = 0 (loss)
-                        const whitePoints = wVal === 2 ? '1' : wVal === 1 ? '0.5' : '0';
-                        const blackPoints = bVal === 2 ? '1' : bVal === 1 ? '0.5' : '0';
-                        
-                        // Display from Heim:Gast perspective
-                        const heimPoints = isWeissHeim ? whitePoints : blackPoints;
-                        const gastPoints = isWeissHeim ? blackPoints : whitePoints;
-                        resDisplay = `${heimPoints} : ${gastPoints}`;
-                        if (isForfait) resDisplay += ' (F)';
-                    }
-                }
-
-                const safeHeim = heim.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                const safeGast = gast.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                const safeSpHeim = spielerHeim.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-                const safeSpGast = spielerGast.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-
-                brettRowsHtml += `
-                    <tr>
-                        <td style="text-align: center; font-weight: 700; color: var(--text-secondary);">${brettNr}</td>
-                        <td>
-                            <div style="font-weight: 600; color: var(--text-primary); cursor: pointer; transition: color 0.2s;"
-                                 onclick="analysiereSpielerAusBestenliste('${safeHeim}', '${safeSpHeim}')"
-                                 onmouseover="this.style.color='var(--accent-color)'" onmouseout="this.style.color='var(--text-primary)'"
-                                 title="Klicken für Detailansicht">${pieceHeim}${spielerHeim}</div>
-                        </td>
-                        <td style="text-align: center; color: var(--accent-color); font-weight: 500;">${eloHeim}</td>
-                        <td style="text-align: center;"><span class="badge-res-neutral">${resDisplay}</span></td>
-                        <td>
-                            <div style="font-weight: 600; color: var(--text-primary); cursor: pointer; transition: color 0.2s;"
-                                 onclick="analysiereSpielerAusBestenliste('${safeGast}', '${safeSpGast}')"
-                                 onmouseover="this.style.color='var(--accent-color)'" onmouseout="this.style.color='var(--text-primary)'"
-                                 title="Klicken für Detailansicht">${pieceGast}${spielerGast}</div>
-                        </td>
-                        <td style="text-align: center; color: var(--text-secondary); font-weight: 500;">${eloGast}</td>
-                    </tr>
-                `;
-            });
-        } else {
-            brettRowsHtml = `<tr><td colspan="6" style="text-align: center; padding: 1.2rem; color: var(--text-secondary);">Keine Einzelergebnisse (Brett-Details) für dieses Match hinterlegt.</td></tr>`;
-        }
-
-        card.innerHTML = `
-            <div class="match-header" onclick="toggleBoardDetails('${matchId}')">
-                <div style="display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;">
-                    <span class="match-team ${isHeimAktiv ? 'highlight-team' : ''}">${heim}</span>
-                    <span style="color: var(--text-secondary); font-weight: 400; font-size: 0.88rem;">vs.</span>
-                    <span class="match-team ${isGastAktiv ? 'highlight-team' : ''}">${gast}</span>
-                </div>
-                <div class="match-scores">
-                    <span class="match-ep" title="Brett-Punkte (EP)">EP ${epDisplay}</span>
-                    <span class="badge-mp-neutral" title="Matchpunkte (MP)" style="${mpBadgeStyle}">MP ${mpDisplay}</span>
-                    <button type="button" class="btn-boards-toggle" id="btn-${matchId}">Brett-Details ▼</button>
-                </div>
-            </div>
-            <div class="boards-details hidden" id="boards-${matchId}" onclick="event.stopPropagation()">
-                <div style="overflow-x: auto;">
-                    <table class="zm-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 55px; text-align: center;">Brett</th>
-                                <th>${heim} (Heim)</th>
-                                <th style="width: 70px; text-align: center;">Elo</th>
-                                <th style="width: 90px; text-align: center;">Ergebnis</th>
-                                <th>${gast} (Gast)</th>
-                                <th style="width: 70px; text-align: center;">Elo</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${brettRowsHtml}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        `;
-
-        currentRoundContainer.appendChild(card);
-    });
-}
-
-function toggleRoundAccordion(rNum) {
-    const cleanRNum = String(rNum).trim();
-    const body = document.getElementById(`round-body-${cleanRNum}`);
-    const icon = document.getElementById(`round-icon-${cleanRNum}`);
-    if (!body) return;
-    body.classList.toggle("hidden");
-    const isHidden = body.classList.contains("hidden");
-    if (icon) {
-        icon.textContent = isHidden ? "▼ Ausklappen" : "▲ Einklappen";
+        // Neu geladen oder zurueckgekommen: an dieselbe Stelle. Frischer Link auf eine Begegnung: dorthin.
+        const MERKE = 'ligacenter-bildlauf';
+        let art = '', y = null;
+        try { art = (performance.getEntriesByType('navigation')[0] || {}).type || ''; y = sessionStorage.getItem(MERKE); } catch (e) { /* dann oben */ }
+        window.addEventListener('pagehide', () => { try { sessionStorage.setItem(MERKE, String(Math.round(window.scrollY))); } catch (e) { /* privat */ } });
+        if ((art === 'reload' || art === 'back_forward') && y) requestAnimationFrame(() => window.scrollTo({ top: Number(y), behavior: 'instant' }));
+        else if (z.ansicht === 'runden' && z.spiel) requestAnimationFrame(zumSpiel);
     }
-}
-
-function toggleBoardDetails(matchId) {
-    const details = document.getElementById(`boards-${matchId}`);
-    const btn = document.getElementById(`btn-${matchId}`);
-    if (!details) return;
-    details.classList.toggle("hidden");
-    if (btn) {
-        if (details.classList.contains("hidden")) {
-            btn.textContent = "Brett-Details ▼";
-        } else {
-            btn.textContent = "Brett-Details ▲";
-        }
-    }
-}
-
-// --- SPIELER-BESTENLISTE ---
-function initBestenlisteFilter() {
-    const elTeamFilter = document.getElementById("bestenlisteTeamFilter");
-    if (!elTeamFilter) return;
-
-    const currentVal = elTeamFilter.value;
-    elTeamFilter.innerHTML = '<option value="alle">Alle Teams der Liga</option>';
-
-    const teams = Object.keys(teamSpielerDaten).sort((a, b) => a.localeCompare(b, 'de'));
-    teams.forEach(t => {
-        const opt = document.createElement("option");
-        opt.value = t;
-        opt.textContent = t;
-        elTeamFilter.appendChild(opt);
-    });
-
-    if (currentVal && Array.from(elTeamFilter.options).some(o => o.value === currentVal)) {
-        elTeamFilter.value = currentVal;
-    }
-
-    renderBestenliste();
-}
-
-function toggleAllTopscorers() {
-    showAllTopscorers = !showAllTopscorers;
-    renderBestenliste();
-}
-
-function renderBestenliste() {
-    const tbody = document.getElementById("bestenlisteTbody");
-    const elTeamFilter = document.getElementById("bestenlisteTeamFilter");
-    const elSearch = document.getElementById("bestenlisteSearch");
-    const elSort = document.getElementById("bestenlisteSortSelect");
-    if (!tbody) return;
-
-    const filterTeam = elTeamFilter ? elTeamFilter.value : "alle";
-    const searchVal = elSearch ? elSearch.value.trim().toLowerCase() : "";
-    const sortBy = elSort ? elSort.value : "punkte";
-
-    let alleSpieler = [];
-
-    Object.keys(teamSpielerDaten).forEach(team => {
-        const spielerObj = teamSpielerDaten[team];
-        Object.keys(spielerObj).forEach(sName => {
-            const daten = spielerObj[sName];
-            let partien = 0;
-            let punkte = 0;
-            let elo = "-";
-
-            if (daten.runden) {
-                daten.runden.forEach(r => {
-                    if (r && r.res !== null && r.res !== undefined) {
-                        partien++;
-                        punkte += r.res;
-                        if (r.ownElo && r.ownElo !== "-" && elo === "-") {
-                            elo = r.ownElo;
-                        }
-                    }
-                });
-            }
-
-            if (partien > 0) {
-                const quote = parseFloat(((punkte / partien) * 100).toFixed(1));
-                alleSpieler.push({
-                    spielerName: sName,
-                    teamName: team,
-                    elo: elo,
-                    partien: partien,
-                    punkte: punkte,
-                    quote: quote
-                });
-            }
-        });
-    });
-
-    alleSpieler.sort((a, b) => {
-        if (sortBy === "quote") {
-            if (b.quote !== a.quote) return b.quote - a.quote;
-            if (b.partien !== a.partien) return b.partien - a.partien;
-            return b.punkte - a.punkte;
-        } else if (sortBy === "partien") {
-            if (b.partien !== a.partien) return b.partien - a.partien;
-            if (b.punkte !== a.punkte) return b.punkte - a.punkte;
-            return b.quote - a.quote;
-        } else {
-            if (b.punkte !== a.punkte) return b.punkte - a.punkte;
-            if (b.quote !== a.quote) return b.quote - a.quote;
-            if (b.partien !== a.partien) return b.partien - a.partien;
-            return a.spielerName.localeCompare(b.spielerName, 'de');
-        }
-    });
-
-    alleSpieler.forEach((p, idx) => {
-        p.rang = idx + 1;
-    });
-
-    const spielerListe = alleSpieler.filter(p => {
-        if (filterTeam !== "alle" && p.teamName !== filterTeam) return false;
-        if (searchVal && !p.spielerName.toLowerCase().includes(searchVal) && !p.teamName.toLowerCase().includes(searchVal)) return false;
-        return true;
-    });
-
-    if (spielerListe.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2.2rem; color: var(--text-secondary);">Keine Spielerdaten für diese Auswahl gefunden.</td></tr>`;
-        const toggleCont = document.getElementById("bestenlisteToggleContainer");
-        if (toggleCont) toggleCont.innerHTML = "";
-        return;
-    }
-
-    const isFiltered = (filterTeam !== "alle" || searchVal !== "");
-    const totalCount = spielerListe.length;
-    let anzuzeigendeSpieler = spielerListe;
-
-    if (!isFiltered && !showAllTopscorers && totalCount > 10) {
-        anzuzeigendeSpieler = spielerListe.slice(0, 10);
-    }
-
-    tbody.innerHTML = "";
-
-    anzuzeigendeSpieler.forEach((p) => {
-        const rang = p.rang;
-        let rangDisplay = `${rang}.`;
-
-        const safeTeam = p.teamName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        const safeSpieler = p.spielerName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-            <td style="text-align: center; font-weight: 700; color: ${rang <= 3 ? 'var(--accent-color)' : 'var(--text-secondary)'};">${rangDisplay}</td>
-            <td style="font-weight: 700; color: var(--text-primary); cursor: pointer; transition: color 0.2s;"
-                onclick="analysiereSpielerAusBestenliste('${safeTeam}', '${safeSpieler}')"
-                onmouseover="this.style.color='var(--accent-color)'" onmouseout="this.style.color='var(--text-primary)'"
-                title="Klicken für Detailansicht">${p.spielerName}</td>
-            <td style="color: var(--text-secondary); font-size: 0.9rem;">${p.teamName}</td>
-            <td style="text-align: center; color: var(--accent-color); font-weight: 600;">${p.elo}</td>
-            <td style="text-align: center; font-weight: 600; color: var(--text-secondary);">${p.partien}</td>
-            <td style="text-align: center; font-weight: 800; color: var(--accent-color); font-size: 1.05rem;">${p.punkte}</td>
-            <td>
-                <div class="score-bar-container">
-                    <span style="font-weight: 700; width: 48px; color: var(--text-primary); font-size: 0.88rem;">${p.quote}%</span>
-                    <div class="score-bar">
-                        <div class="score-bar-fill" style="width: ${Math.min(100, p.quote)}%;"></div>
-                    </div>
-                </div>
-            </td>
-            <td style="text-align: center;">
-                <button type="button" class="btn-analyze-player" onclick="analysiereSpielerAusBestenliste('${safeTeam}', '${safeSpieler}')">Analyse</button>
-            </td>
-        `;
-        tbody.appendChild(tr);
-    });
-
-    const toggleCont = document.getElementById("bestenlisteToggleContainer");
-    if (toggleCont) {
-        if (!isFiltered && totalCount > 10) {
-            if (!showAllTopscorers) {
-                toggleCont.innerHTML = `<button type="button" class="btn-toggle-all" onclick="toggleAllTopscorers()">Alle ${totalCount} Spieler anzeigen ▼</button>`;
-            } else {
-                toggleCont.innerHTML = `<button type="button" class="btn-toggle-all" onclick="toggleAllTopscorers()">Nur Top 10 anzeigen ▲</button>`;
-            }
-        } else {
-            toggleCont.innerHTML = "";
-        }
-    }
-}
-
-function analysiereSpielerAusBestenliste(teamName, spielerName) {
-    if (!teamName && spielerName) {
-        Object.keys(teamSpielerDaten).forEach(t => {
-            if (teamSpielerDaten[t][spielerName]) {
-                teamName = t;
-            }
-        });
-    }
-
-    const elTeamSelect = document.getElementById("teamSelect");
-    const elSpielerSelect = document.getElementById("spielerSelect");
-
-    if (elTeamSelect && teamName) {
-        elTeamSelect.value = teamName;
-        ladeSpielerFuerTeam(teamName);
-        updateGesamtAnsicht();
-        renderBegegnungen();
-    }
-    if (elSpielerSelect && spielerName) {
-        elSpielerSelect.value = spielerName;
-        updateSpielerBereich();
-    }
-
-    const zielEl = document.getElementById("spielerTitel");
-    if (zielEl) {
-        zielEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-}
-
-function toggleAllMatchCenter(expand) {
-    document.querySelectorAll(".round-accordion-body").forEach(body => {
-        if (expand) body.classList.remove("hidden");
-        else body.classList.add("hidden");
-    });
-    document.querySelectorAll(".round-accordion-header span[id^='round-icon-']").forEach(icon => {
-        icon.textContent = expand ? "▲ Einklappen" : "▼ Ausklappen";
-    });
-    document.querySelectorAll(".boards-details").forEach(details => {
-        if (expand) details.classList.remove("hidden");
-        else details.classList.add("hidden");
-    });
-    document.querySelectorAll(".btn-boards-toggle[id^='btn-']").forEach(btn => {
-        btn.textContent = expand ? "Brett-Details ▲" : "Brett-Details ▼";
-    });
-}
-
-window.toggleRoundAccordion = toggleRoundAccordion;
-window.toggleBoardDetails = toggleBoardDetails;
-window.toggleAllTopscorers = toggleAllTopscorers;
-window.analysiereSpielerAusBestenliste = analysiereSpielerAusBestenliste;
-window.toggleAllMatchCenter = toggleAllMatchCenter;
-
-document.addEventListener("DOMContentLoaded", () => {
-    ladeDaten();
-    
-    const elTurnierSelect = document.getElementById("turnierSelect");
-    const elSaisonSelect = document.getElementById("saisonSelect");
-    const elLigaSelect = document.getElementById("ligaSelect");
-    const elTeamSelect = document.getElementById("teamSelect");
-    const elSpielerSelect = document.getElementById("spielerSelect");
-    const elRundeSelect = document.getElementById("rundeSelect");
-    const themeToggle = document.getElementById("theme-toggle");
-
-    if (elTurnierSelect) {
-        elTurnierSelect.addEventListener("change", () => {
-            updateSaisonSelect();
-        });
-    }
-    if (elSaisonSelect) {
-        elSaisonSelect.addEventListener("change", () => {
-            updateLigaSelect();
-        });
-    }
-    if (elLigaSelect) {
-        elLigaSelect.addEventListener("change", () => {
-            anwendenFilterUndBerechnen();
-        });
-    }
-
-    if (elTeamSelect) {
-        elTeamSelect.addEventListener("change", () => {
-            ladeSpielerFuerTeam(elTeamSelect.value);
-            updateGesamtAnsicht();
-            renderBegegnungen();
-            renderBestenliste();
-        });
-    }
-    if (elSpielerSelect) {
-        elSpielerSelect.addEventListener("change", updateSpielerBereich);
-    }
-    if (elRundeSelect) {
-        elRundeSelect.addEventListener("change", updateGesamtAnsicht);
-    }
-
-    const elBegRunde = document.getElementById("begegnungRundeSelect");
-    const elBegTeamCheck = document.getElementById("begegnungTeamFilterCheckbox");
-    if (elBegRunde) elBegRunde.addEventListener("change", renderBegegnungen);
-    if (elBegTeamCheck) elBegTeamCheck.addEventListener("change", renderBegegnungen);
-
-    const elBestenSearch = document.getElementById("bestenlisteSearch");
-    const elBestenTeam = document.getElementById("bestenlisteTeamFilter");
-    const elBestenSort = document.getElementById("bestenlisteSortSelect");
-    if (elBestenSearch) elBestenSearch.addEventListener("input", renderBestenliste);
-    if (elBestenTeam) elBestenTeam.addEventListener("change", renderBestenliste);
-    if (elBestenSort) elBestenSort.addEventListener("change", renderBestenliste);
-
-    if (themeToggle) {
-        themeToggle.addEventListener("change", () => {
-            setTimeout(() => {
-                updateGesamtAnsicht();
-            }, 50);
-        });
-    }
-
-    const yearEl = document.getElementById('current-year');
-    if (yearEl) yearEl.textContent = new Date().getFullYear();
-});
+    window.LigaCenter = { z, adresse, holen: liga, sortiert, kacheln };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

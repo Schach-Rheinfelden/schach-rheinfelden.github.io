@@ -124,7 +124,11 @@
     function liga(t, sa, li) {
         const kenn = [t, sa, li].join('|');
         if (cache.has(kenn)) return cache.get(kenn);
-        const alle = SPIELE.filter(s => s.turnier === t && s.saison === sa && s.liga === li), spiele = alle.filter(s => !s.frei);
+        const alle = SPIELE.filter(s => s.turnier === t && s.saison === sa && s.liga === li);
+        // Der SSB fuehrt vereinzelt Geisterpaarungen (SMM 2023: DSSP 2 – DSSP 3 nochmals in Runde 4):
+        // ungespielt, obwohl beide in der Runde schon eine andere Begegnung hatten.
+        const belegt = new Set(); alle.forEach(s => { if (s.gespielt) belegt.add(s.runde + '|' + s.heim).add(s.runde + '|' + s.gast); });
+        const spiele = alle.filter(s => !s.frei && (s.gespielt || !(belegt.has(s.runde + '|' + s.heim) || belegt.has(s.runde + '|' + s.gast))));
         const l = { turnier: t, saison: sa, liga: li, spiele, runden: Math.max(...alle.map(s => s.runde)), gespielt: Math.max(0, ...spiele.filter(s => s.gespielt).map(s => s.runde)), lauf: new Map(), neu: saisonsVon(t)[0] === sa };
         spiele.forEach(s => [[s.heim, s.gast, s.mpH, s.epH, s.epG, true], [s.gast, s.heim, s.mpG, s.epG, s.epH, false]].forEach(([team, gegner, mp, ep, epG, heim]) => {
             if (!l.lauf.has(team)) l.lauf.set(team, []);
@@ -163,8 +167,11 @@
     /** Datum und Ort einer kommenden Runde aus events.csv (Kategorie "SGM, Rhy 1", Titel "SGM R4 (...)"). */
     function termin(l, team, runde) {
         if (!l.neu || !eigen(team)) return null;
-        const nummer = t => (t.match(/(\d+)\s*$/) || [])[1];
+        const nummer = t => (t.match(/(\d+)\s*$/) || [])[1], jahr = parseInt(l.saison, 10);
+        // Nur Termine DIESER Saison: "SMM R6" gibt es jedes Jahr. "2027" = Kalenderjahr, "2026/27" = August bis Juli.
+        const inSaison = e => { const d = String(e.date || '').split('.').map(Number); return d.length === 3 && (/\//.test(l.saison) ? d[2] - (d[1] < 8 ? 1 : 0) : d[2]) === jahr; };
         return TERMINE.find(e => {
+            if (!inSaison(e)) return false;
             const k = String(e.category || '').split(',').map(x => x.trim());
             return k[0] === l.turnier && new RegExp('\\bR' + runde + '\\b').test(e.title || '') && k.slice(1).some(x => eigen(x) && nummer(x) === nummer(team));
         }) || null;
@@ -257,7 +264,7 @@
         const reihe = (name, inhalt) => '<div class="lc-reihe"><span>' + name + '</span><div>' + inhalt + '</div></div>', ligen = ligenVon(z.turnier, z.saison);
         wurzel.innerHTML = '<h2 class="lc-zwischen">Unsere Mannschaften</h2><div class="lc-kacheln">' + kacheln().map(kachel).join('') + '</div>'
             + '<div class="lc-wahl">' + reihe('Wettbewerb', pillen('turnier', turniere(), z.turnier, t => LIGANAME[t])) + reihe('Saison', pillen('saison', saisonsVon(z.turnier), z.saison)) + (ligen.length > 1 ? reihe('Liga', pillen('liga', ligen, z.liga)) : '') + '</div>'
-            + '<div class="lc-kopf"><div><h2>' + esc(z.turnier + ' ' + z.saison) + '</h2><p>' + esc(z.liga) + ' · ' + (!L.gespielt ? 'noch keine Runde gespielt' : L.gespielt === L.runden ? 'Schlussstand nach ' + L.runden + ' Runden' : 'nach Runde ' + L.gespielt + ' von ' + L.runden) + '</p></div>'
+            + '<div class="lc-kopf"><div><h2>' + esc(z.turnier + ' ' + z.saison) + '</h2><p>' + esc(z.liga) + ' · ' + (!L.gespielt ? (L.neu ? 'noch keine Runde gespielt' : 'nicht ausgetragen') : L.gespielt === L.runden ? 'Schlussstand nach ' + L.runden + ' Runden' : (L.neu ? '' : 'abgebrochen ') + 'nach Runde ' + L.gespielt + ' von ' + L.runden) + '</p></div>'
             + knopf('link', LINK + '<span>Link kopieren</span>', 'ot-knopf', ' title="Link genau zu dieser Ansicht"') + '</div>'
             + '<div class="lc-reiter" role="tablist">' + Object.keys(ANSICHTEN).map(k => knopf('ansicht:' + k, ANSICHTEN[k], z.ansicht === k ? 'aktiv' : '', ' role="tab" aria-selected="' + (z.ansicht === k) + '"')).join('') + '</div>'
             + '<div class="lc-inhalt" data-teil="inhalt"></div>';
@@ -274,7 +281,7 @@
 
     /* ══ Tabelle ══════════════════════════════════════════════════════════ */
     function zeichneTabelle() {
-        if (!L.gespielt) { teil('inhalt').innerHTML = '<div class="glass-card lc-leer">Hier wurde noch nicht gespielt. Den Spielplan findest du unter „Runden“.</div>'; return; }
+        if (!L.gespielt) { teil('inhalt').innerHTML = '<div class="glass-card lc-leer">' + (L.neu ? 'Die Saison hat noch nicht begonnen. Das ist der Spielplan von ' + esc(z.team) + ':' : 'Diese Saison wurde nicht ausgetragen.') + '</div><div class="glass-card lc-karte lc-abstand" data-teil="weg"></div>'; zeichneWeg(); return; }
         const bildKnopf = (k, t) => knopf('bild:' + k, t, z.bild === k ? 'aktiv' : '', gedrueckt(z.bild === k)), r = z.stand || L.gespielt;
         teil('inhalt').innerHTML = '<div class="lc-regler">' + knopf('spielen', '▶', 'lc-play', ' aria-label="Saison abspielen" title="Saison abspielen"') + '<span>Stand nach Runde</span><div>'
             + Array.from({ length: L.gespielt }, (_, i) => knopf('stand:' + (i + 1), i + 1, 'lc-runde')).join('') + '</div></div>'
@@ -336,7 +343,7 @@
         teil('weg').innerHTML = '<div class="lc-karte-kopf"><h3>' + esc(z.team) + '</h3><small>Runde für Runde – antippen öffnet die Begegnung</small></div><div class="lc-weg">' + Array.from({ length: L.runden }, (_, i) => {
             const r = i + 1, x = lf[r], t = x && !x.res && termin(L, z.team, r);
             if (!x) return '<div class="lc-halt frei"><small>Runde ' + r + '</small><em>–</em><span>spielfrei</span></div>';
-            return knopf('spiel:' + r + '|' + x.s.heim, '<small>Runde ' + r + (t ? ' · ' + esc(datum(t)) : '') + '</small><em>' + (x.res ? pkt(x.ep) + ':' + pkt(x.epG) : 'offen') + '</em><span>' + (x.heim ? 'gegen ' : 'bei ') + esc(x.gegner) + '</span>', 'lc-halt ' + (x.res || 'offen'));
+            return knopf('spiel:' + r + '|' + x.s.heim, '<small>Runde ' + r + (t ? ' · ' + esc(datum(t)) : '') + '</small><em>' + (x.res ? pkt(x.ep) + ':' + pkt(x.epG) : L.neu ? 'offen' : '–') + '</em><span>' + (x.heim ? 'gegen ' : 'bei ') + esc(x.gegner) + '</span>', 'lc-halt ' + (x.res || 'offen'));
         }).join('') + '</div>';
     }
 
@@ -353,9 +360,9 @@
         const k = s.runde + '|' + s.heim, hat = s.gespielt && s.bretter.length > 0, auf = hat && z.offen.has(k), wir = eigen(s.heim) ? s.heim : eigen(s.gast) ? s.gast : '';
         const rh = !s.gespielt ? '' : s.epH > s.epG ? 'S' : s.epH < s.epG ? 'N' : 'U', rg = { S: 'N', N: 'S', U: 'U', '': '' }[rh], t = !s.gespielt && wir ? termin(L, wir, s.runde) : null;
         const seite = (team, res) => '<b class="' + res + (eigen(team) ? ' eigen' : '') + '">' + esc(team) + '</b>';
-        const kopf = '<span class="lc-paar">' + seite(s.heim, rh) + '<span class="lc-stand">' + (s.gespielt ? pkt(s.epH) + '<i>:</i>' + pkt(s.epG) : '<small>offen</small>') + '</span>' + seite(s.gast, rg) + '</span>'
+        const kopf = '<span class="lc-paar">' + seite(s.heim, rh) + '<span class="lc-stand">' + (s.gespielt ? pkt(s.epH) + '<i>:</i>' + pkt(s.epG) : '<small>' + (L.neu ? 'offen' : '–') + '</small>') + '</span>' + seite(s.gast, rg) + '</span>'
             + (s.gespielt ? '<span class="lc-waage" aria-hidden="true"><i class="' + rh + '" style="width:' + (s.epH / (s.epH + s.epG || 1) * 100).toFixed(1) + '%"></i></span><span class="lc-mp">Mannschaftspunkte ' + pkt(s.mpH) + ':' + pkt(s.mpG) + (hat ? '<em>' + (auf ? 'Bretter schliessen ▴' : 'Bretter zeigen ▾') + '</em>' : '') + '</span>'
-                : '<span class="lc-mp">' + (t ? esc(datum(t) + (t.time ? ', ' + t.time + ' Uhr' : '') + (t.location ? ' · ' + t.location.split(',')[0] : '')) : 'noch nicht gespielt') + '</span>');
+                : '<span class="lc-mp">' + (t ? esc(datum(t) + (t.time ? ', ' + t.time + ' Uhr' : '') + (t.location ? ' · ' + t.location.split(',')[0] : '')) : L.neu ? 'noch nicht gespielt' : 'nicht ausgetragen') + '</span>');
         return '<article class="lc-spiel glass-card' + (wir ? ' wir' : '') + (auf ? ' auf' : '') + '" id="spiel-' + s.runde + '-' + L.teams.indexOf(s.heim) + '">' + (hat ? knopf('klappe:' + k, kopf, 'lc-spielkopf', ' aria-expanded="' + auf + '"') : '<div class="lc-spielkopf">' + kopf + '</div>') + (auf ? brettListe(s) : '') + '</article>';
     }
     /** Sieg gegen mindestens 100 oder Remis gegen mindestens 200 Elo mehr. Beim Remis zeigt der Pfeil, wem es gelang. */

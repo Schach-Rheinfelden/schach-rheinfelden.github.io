@@ -27,6 +27,7 @@
 
     const EIGENE_VORGABE = ['Rheinfelden', 'Rhy', 'Rhf'];
     const SPIELER_ZUERST = 12;
+    const UEBER_SIEG = 100, UEBER_REMIS = 200;   // ab so viel Elo mehr beim Gegner gibt es eine Markierung
     const TAKT = 1100;                 // Millisekunden je Runde beim Abspielen
 
     let SPIELE = [], TERMINE = [], EIGENE = EIGENE_VORGABE, LIGANAME = {};
@@ -347,11 +348,19 @@
                 : '<span class="lc-mp">' + (t ? esc(datum(t) + (t.time ? ', ' + t.time + ' Uhr' : '') + (t.location ? ' · ' + t.location.split(',')[0] : '')) : 'noch nicht gespielt') + '</span>');
         return '<article class="lc-spiel glass-card' + (wir ? ' wir' : '') + (auf ? ' auf' : '') + '" id="spiel-' + s.runde + '-' + L.teams.indexOf(s.heim) + '">' + (hat ? knopf('klappe:' + k, kopf, 'lc-spielkopf', ' aria-expanded="' + auf + '"') : '<div class="lc-spielkopf">' + kopf + '</div>') + (auf ? brettListe(s) : '') + '</article>';
     }
+    /** Sieg gegen mindestens 100 oder Remis gegen mindestens 200 Elo mehr. Beim Remis zeigt der Pfeil, wem es gelang. */
+    function ueberraschung(h, g) {
+        if (!h.elo || !g.elo || h.p === null) return '';
+        const remis = h.p === g.p, links = remis ? h.elo < g.elo : h.p > g.p, plus = links ? g.elo - h.elo : h.elo - g.elo;
+        if (plus < (remis ? UEBER_REMIS : UEBER_SIEG)) return '';
+        const satz = esc((links ? h : g).name + (remis ? ': Remis' : ': Sieg') + ' gegen ' + plus + ' Elo mehr');
+        return '<small class="ueber' + (remis ? ' remis' : '') + '" title="' + satz + '">' + (remis && links ? '◂ ' : '') + '+' + plus + (remis && !links ? ' ▸' : '') + '</small>';
+    }
     function brettListe(s) {
         const wer = (p, team) => farbe(p.farbe) + '<span class="lc-wer">' + (p.name ? knopf('spieler:' + team + '|' + p.name, esc(p.name), 'lc-name') : '<span class="lc-niemand">nicht besetzt</span>') + '<small>' + (p.elo || '–') + '</small></span>';
         return '<div class="lc-bretter">' + s.bretter.map(b => {
-            const h = b.heim, g = b.gast, sieger = h.p === 1 ? h : g.p === 1 ? g : null, besiegt = sieger === h ? g : h, plus = sieger && !b.kampflos && sieger.elo && besiegt.elo ? besiegt.elo - sieger.elo : 0;
-            return '<div class="lc-brett' + (h.p > g.p ? ' heim' : h.p < g.p ? ' gast' : '') + '"><span class="nr">' + b.nr + '</span><span class="h">' + wer(h, s.heim) + '</span><span class="erg">' + (h.p === null ? '–' : pkt(h.p) + ':' + pkt(g.p)) + (b.kampflos ? '<small>kampflos</small>' : plus >= 100 ? '<small class="ueber" title="Sieg gegen ' + plus + ' Elo mehr">+' + plus + '</small>' : '') + '</span><span class="g">' + wer(g, s.gast) + '</span></div>';
+            const h = b.heim, g = b.gast;
+            return '<div class="lc-brett' + (h.p > g.p ? ' heim' : h.p < g.p ? ' gast' : '') + '"><span class="nr">' + b.nr + '</span><span class="h">' + wer(h, s.heim) + '</span><span class="erg">' + (h.p === null ? '–' : pkt(h.p) + ':' + pkt(g.p)) + (b.kampflos ? '<small>kampflos</small>' : ueberraschung(h, g)) + '</span><span class="g">' + wer(g, s.gast) + '</span></div>';
         }).join('') + '</div>';
     }
 

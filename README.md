@@ -890,7 +890,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=20"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=21"></script>
 ```
 
 ### Was Besucher sehen
@@ -978,8 +978,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=18"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=18"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=19"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=19"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint` (`tag`, `leiter`, `sprint`, `uebung`); beim Wechseln passt sich die Adresse an.
 
@@ -994,7 +994,7 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 ### Üben (`modus=uebung`)
 
 * **Fehler-Training:** Jedes falsch gelöste Rätsel (Tagesrätsel, Leiter, Sprint, Üben) wird gemerkt und kommt nach **1, 3 und 7 Tagen** wieder. Dreimal richtig: Es sitzt und verschwindet. Falsch: von vorne. Die rote Zahl am Reiter zeigt, wie viele heute fällig sind (höchstens 150 gemerkt).
-* **Stärken und Schwächen:** Lichess nennt zu jedem Rätsel die Motive. Je Motiv zählen die letzten 30 Rätsel; ab 4 Rätseln erscheint ein Balken, das schwächste zuerst. Antippen übt das Motiv gezielt, in Leicht, Mittel oder Schwer. Übersprungene Rätsel zählen nicht.
+* **Stärken und Schwächen:** Lichess nennt zu jedem Rätsel die Motive. Je Motiv zählen die letzten 30 Rätsel; ab 4 Rätseln erscheint ein Balken, das schwächste zuerst. Antippen wählt Motive aus – **eines oder mehrere**, oder per Knopf die drei schwächsten; „Üben starten“ holt sie in Leicht, Mittel oder Schwer. Bei mehreren kommt jedes gleich oft dran, und welches es war, steht erst nach der Lösung da. Übersprungene Rätsel zählen nicht.
 * Tagesserie, Fehler und Motive stehen **nur in diesem Browser** (`taktik-tag`, `taktik-fehler`, `taktik-motive`).
 
 ### Herausforderung per Link
@@ -1035,7 +1035,7 @@ Nach einer Runde Leiter oder Sprint gibt es **„Freunde herausfordern“**. Der
 ### Bestenliste
 
 * **Unter dem Spiel:** Top 10 *Diesen Monat* und *Allzeit* für den gewählten Modus, mit Link zur ganzen Liste.
-* **Seite Taktik-Bestenliste:** Top 25, Monatsauswahl (auch frühere Monate), „Jetzt spielen →“.
+* **Seite Taktik-Bestenliste:** Podest und Plätze bis 50 für den laufenden Monat, frühere Monate (‹ ›) oder *Allzeit*. Freie Podestplätze laden zum Spielen ein, eine Zeile sagt, wie viele Rätsel zum nächsten Platz fehlen (Name = der zuletzt eingetragene in diesem Browser). Daneben Rekord und **Monatssieger**. Ein Klick auf einen Namen zeigt dessen Monate in beiden Spielarten. Alles steht in der Adresse (`&modus=sprint&monat=2026-11&spieler=Az`, `monat=allzeit`) und wird aus der CSV gerechnet.
 * Je Name zählt nur das beste Ergebnis; bei Gleichstand steht vorne, wer die Punkte zuerst erreicht hat. Jeder Eintrag zeigt das **Datum des Rekords**, beim Darüberfahren mit Uhrzeit.
 * **Eintragen:** Beim Game Over Name oder Spitzname (2–20 Zeichen) – der Browser merkt ihn sich. Gespeichert werden nur Name, Punkte, Datum und Spielangaben.
 

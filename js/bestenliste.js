@@ -1640,7 +1640,7 @@
         window.shareContent(
             person.anzeige + ' – Bestenliste',
             'Sieh dir diese Bilanz in unserer Bestenliste an!',
-            location.href);
+            istGast_() ? laufbahnAdresse_(person) : location.href);
     };
 
     function zeichneSpielerModal_() {
@@ -1992,7 +1992,11 @@
      */
     let adresseWartet = null;
 
+    /** Laeuft die Datei als Gast auf einer anderen Seite (Zeitreise)? */
+    function istGast_() { return !document.getElementById('bl-liste'); }
+
     function adresseSchreiben_() {
+        if (istGast_()) return;   // die Adresse gehoert dort der anderen Seite
         // Gebuendelt: Beim Tippen im Suchfeld faellt sonst je Anschlag ein
         // Schreibvorgang an, und manche Browser drosseln das.
         if (adresseWartet) clearTimeout(adresseWartet);
@@ -2001,6 +2005,7 @@
 
     function adresseJetztSchreiben_() {
         adresseWartet = null;
+        if (istGast_()) return;
         if (!window.history || !history.replaceState) return;
 
         const p = new URLSearchParams();
@@ -2187,18 +2192,7 @@
                durchgehen. */
             const modalKnopf = ziel.closest && ziel.closest('[data-mfilter]');
             if (modalKnopf) {
-                /* Browser unterdruecken den Klick auf ein disabled-Element von
-                   selbst. Darauf zu bauen genuegt hier nicht: Der Zuhoerer
-                   haengt am Dokument, und ein Klick, der auf anderem Weg
-                   hereinkommt, faende sonst eine Auswahl vor, die es gar nicht
-                   gibt - die Tabelle waere leer ohne erkennbaren Grund. */
-                if (modalKnopf.disabled) return;
-
-                const feld = modalKnopf.getAttribute('data-mfilter');
-                if (feld === 'weg') { modalFilter.liga = 'alle'; modalFilter.team = 'alle'; }
-                else modalFilter[feld] = modalKnopf.getAttribute('data-wert');
-                zeichneSpielerModal_();
-                adresseSchreiben_();
+                modalFilterKlick_(modalKnopf);
                 return;
             }
 
@@ -2262,34 +2256,53 @@
             }
         });
 
-        document.addEventListener('keydown', function (ev) {
-            const fenster = document.getElementById('spieler-modal');
-            if (!fenster || fenster.classList.contains('hidden')) return;
+        document.addEventListener('keydown', modalTasten_);
+    }
 
-            if (ev.key === 'Escape') { window.closeSpielerModal(); return; }
-            if (ev.key !== 'Tab') return;
+    /** Filterknoepfe im Spielerfenster. */
+    function modalFilterKlick_(modalKnopf) {
+        /* Browser unterdruecken den Klick auf ein disabled-Element von
+           selbst. Darauf zu bauen genuegt hier nicht: Der Zuhoerer
+           haengt am Dokument, und ein Klick, der auf anderem Weg
+           hereinkommt, faende sonst eine Auswahl vor, die es gar nicht
+           gibt - die Tabelle waere leer ohne erkennbaren Grund. */
+        if (modalKnopf.disabled) return;
 
-            /* Fokus im Fenster halten.
-               Ein Dialog, der aria-modal sagt, muss es auch sein: Ohne das
-               wandert der Fokus mit Tab hinter das Fenster in die Liste, die
-               dort gar nicht sichtbar ist. Man tippt dann blind. */
-            const erreichbar = [...fenster.querySelectorAll(
-                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
-            )].filter(el => el.offsetParent !== null || el === document.activeElement);
-            if (!erreichbar.length) return;
+        const feld = modalKnopf.getAttribute('data-mfilter');
+        if (feld === 'weg') { modalFilter.liga = 'alle'; modalFilter.team = 'alle'; }
+        else modalFilter[feld] = modalKnopf.getAttribute('data-wert');
+        zeichneSpielerModal_();
+        adresseSchreiben_();
+    }
 
-            const erstes = erreichbar[0];
-            const letztes = erreichbar[erreichbar.length - 1];
-            const jetzt = document.activeElement;
+    /** Escape schliesst, Tab bleibt im Fenster. */
+    function modalTasten_(ev) {
+        const fenster = document.getElementById('spieler-modal');
+        if (!fenster || fenster.classList.contains('hidden')) return;
 
-            if (ev.shiftKey && (jetzt === erstes || !fenster.contains(jetzt))) {
-                ev.preventDefault();
-                letztes.focus();
-            } else if (!ev.shiftKey && (jetzt === letztes || !fenster.contains(jetzt))) {
-                ev.preventDefault();
-                erstes.focus();
-            }
-        });
+        if (ev.key === 'Escape') { window.closeSpielerModal(); return; }
+        if (ev.key !== 'Tab') return;
+
+        /* Fokus im Fenster halten.
+           Ein Dialog, der aria-modal sagt, muss es auch sein: Ohne das
+           wandert der Fokus mit Tab hinter das Fenster in die Liste, die
+           dort gar nicht sichtbar ist. Man tippt dann blind. */
+        const erreichbar = [...fenster.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )].filter(el => el.offsetParent !== null || el === document.activeElement);
+        if (!erreichbar.length) return;
+
+        const erstes = erreichbar[0];
+        const letztes = erreichbar[erreichbar.length - 1];
+        const jetzt = document.activeElement;
+
+        if (ev.shiftKey && (jetzt === erstes || !fenster.contains(jetzt))) {
+            ev.preventDefault();
+            letztes.focus();
+        } else if (!ev.shiftKey && (jetzt === letztes || !fenster.contains(jetzt))) {
+            ev.preventDefault();
+            erstes.focus();
+        }
     }
 
     /* ─── Hin und zurueck zwischen Bestenliste und Teams ─────────────── */
@@ -2390,6 +2403,125 @@
             + 'zusammengezählt über ' + g.jahre.size + ' Saisons seit ' + g.von + '.';
     }
 
+    /* ─── Verweis zur Zeitreise: ein echtes Mini-Rennen ───────────────── */
+
+    /**
+     * Im Verweis oben laufen die drei Fuehrenden der ewigen Liste durch die
+     * Jahre - mit den echten Zahlen, nicht als Zierde. Zweimal, dann bleibt der
+     * heutige Stand stehen: Es soll auffallen, nicht auf Dauer ablenken.
+     */
+    function verweisBeleben_() {
+        const feld = document.querySelector('.zr-mini'), text = document.getElementById('zr-verweis-text');
+        if (!feld || !SPIELER.length) return;
+        const jahre = [...new Set(ZEILEN.map(z => z.jahr))].sort((a, b) => a - b), PLAETZE = 3;
+        const summe = new Map(), staende = jahre.map(j => {
+            ZEILEN.forEach(z => {
+                if (z.jahr !== j) return;
+                const s = summe.get(z.schluessel) || { sch: z.schluessel, p: 0, g: 0 };
+                s.p += z.punkte; s.g += z.partien; summe.set(z.schluessel, s);
+            });
+            return [...summe.values()].map(s => Object.assign({}, s))
+                .sort((a, b) => b.p - a.p || a.g - b.g || a.sch.localeCompare(b.sch)).slice(0, PLAETZE);
+        });
+        const person = sch => SPIELER.find(s => s.schluessel === sch), letzter = staende[staende.length - 1];
+        if (letzter.length < 2) return;
+
+        const abstand = letzter[0].p - letzter[1].p;
+        if (text) text.textContent = abstand
+            ? person(letzter[0].sch).anzeige + ' führt mit ' + punkteText(abstand) + (abstand <= 1 ? ' Punkt' : ' Punkten') + ' vor ' + person(letzter[1].sch).anzeige + '. Spiel das ganze Rennen ab!'
+            : person(letzter[0].sch).anzeige + ' und ' + person(letzter[1].sch).anzeige + ' sind punktgleich an der Spitze. Spiel das ganze Rennen ab!';
+
+        feld.innerHTML = '<b></b>';
+        const zahl = feld.firstChild, reihen = new Map();
+        function zeige(i) {
+            const st = staende[i], da = new Set(st.map(e => e.sch));
+            zahl.textContent = saisonEtikett(jahre[i]);
+            st.forEach((e, platz) => {
+                let r = reihen.get(e.sch);
+                if (!r) {
+                    const p = person(e.sch), komma = p.name.indexOf(',');
+                    r = document.createElement('span');
+                    r.innerHTML = '<i></i><em>' + entschaerfe(komma < 0 ? p.anzeige : p.name.slice(0, komma)) + '</em>';
+                    r.style.setProperty('--y', PLAETZE);
+                    feld.appendChild(r);
+                    reihen.set(e.sch, r);
+                    r.getBoundingClientRect();
+                }
+                r.style.setProperty('--y', platz);
+                r.style.setProperty('--w', (e.p / st[0].p).toFixed(3));
+                r.className = platz ? '' : 'erster';
+            });
+            reihen.forEach((r, sch) => { if (!da.has(sch)) { r.className = 'weg'; r.style.setProperty('--y', PLAETZE); } });
+        }
+        const ende = staende.length - 1;
+        zeige(ende);
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+        let i = -1, runden = 0, uhr = null, sichtbar = true;
+        function schritt() {
+            uhr = null;
+            if (!feld.isConnected || !sichtbar || document.hidden) return;
+            i++;
+            if (i > ende) { runden++; if (runden >= 2) return; i = 0; }
+            zeige(i);
+            uhr = setTimeout(schritt, i === ende ? 5000 : 750);
+        }
+        const weiter = () => { if (!uhr && runden < 2) uhr = setTimeout(schritt, 700); };
+        if (window.IntersectionObserver) new IntersectionObserver(e => { sichtbar = e[e.length - 1].isIntersecting; if (sichtbar) weiter(); }).observe(feld);
+        document.addEventListener('visibilitychange', weiter);
+        weiter();
+    }
+
+    /* ─── Schnittstelle fuer andere Seiten ────────────────────────────── */
+
+    /* js/zeitreise.js zeigt dieselben Zahlen in anderer Form. Damit es nie zwei
+       Rechnungen fuer dieselbe Person gibt, holt sie sich Laden und Rechnen
+       von hier statt sie nachzubauen. */
+    let ladenLaeuft = null;
+
+    /** Adresse der Laufbahn auf der Bestenliste - zum Teilen von einer Gastseite aus. */
+    function laufbahnAdresse_(person) {
+        const u = new URL('bestenliste.html', location.href);
+        u.searchParams.set('spieler', person.anzeige);
+        if (modalFilter.liga !== 'alle') u.searchParams.set('sp-wettbewerb', modalFilter.liga);
+        if (modalFilter.team !== 'alle') u.searchParams.set('sp-team', modalFilter.team);
+        return u.href;
+    }
+
+    /**
+     * Oeffnet das Spielerfenster auf einer Gastseite, die das Fenster nicht
+     * selbst im HTML hat. Aufbau wie in bestenliste.html.
+     */
+    function laufbahnOeffnen_(sch) {
+        if (!document.getElementById('spieler-modal')) {
+            const f = document.createElement('div');
+            f.id = 'spieler-modal';
+            f.className = 'modal hidden';
+            f.setAttribute('role', 'dialog');
+            f.setAttribute('aria-modal', 'true');
+            f.setAttribute('aria-labelledby', 'spieler-modal-titel');
+            f.innerHTML = '<div class="modal-overlay" onclick="closeSpielerModal()"></div>'
+                + '<div class="modal-content glass-card" style="max-width: 820px;">'
+                + '<button class="close-btn" onclick="closeSpielerModal()" aria-label="Spielerfenster schliessen">&times;</button>'
+                + '<div id="spieler-modal-body"></div></div>';
+            document.body.appendChild(f);
+            f.addEventListener('click', ev => {
+                const k = ev.target.closest('[data-mfilter]');
+                if (k) modalFilterKlick_(k);
+            });
+            document.addEventListener('keydown', modalTasten_);
+        }
+        window.openSpielerModal(sch);
+    }
+
+    window.BestenlisteDaten = {
+        laden: () => ladenLaeuft || (ladenLaeuft = laden().then(() => ({ zeilen: ZEILEN, spieler: SPIELER }))),
+        bilanz: bilanz, serien: serien, zahl: zahl, punkteText: punkteText,
+        saisonEtikett: saisonEtikett, schluessel: schluessel,
+        entschaerfe: entschaerfe, avatarHTML: avatarHTML, laufbahnOeffnen: laufbahnOeffnen_,
+        SAISON_MINDESTPARTIEN: SAISON_MINDESTPARTIEN
+    };
+
     /* ─── Start ───────────────────────────────────────────────────────── */
 
     /* Einmal ist genug.
@@ -2404,6 +2536,7 @@
         gestartet = true;
 
         const liste = document.getElementById('bl-liste');
+        if (!liste) return;   // Datei nur als Rechner geladen (Zeitreise)
         liste.innerHTML = '<div class="glass-card bl-leer">Lade Bestenliste…</div>';
         try {
             await laden();
@@ -2432,6 +2565,7 @@
         zeichneAlles();
         hoereZu();
         zeichneUntertitel_();
+        verweisBeleben_();
 
         /* Rueckkehr ueber Zurueck/Vor (etwa vom Spielerprofil): Filter und
            Sortierung stehen schon in der Adresse. Der Bildlauf nicht - und

@@ -984,8 +984,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=19"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=19"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=20"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=20"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint` (`tag`, `leiter`, `sprint`, `uebung`); beim Wechseln passt sich die Adresse an.
 
@@ -1000,7 +1000,7 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 ### Üben (`modus=uebung`)
 
 * **Fehler-Training:** Jedes falsch gelöste Rätsel (Tagesrätsel, Leiter, Sprint, Üben) wird gemerkt und kommt nach **1, 3 und 7 Tagen** wieder. Dreimal richtig: Es sitzt und verschwindet. Falsch: von vorne. Die rote Zahl am Reiter zeigt, wie viele heute fällig sind (höchstens 150 gemerkt).
-* **Stärken und Schwächen:** Lichess nennt zu jedem Rätsel die Motive. Je Motiv zählen die letzten 30 Rätsel; ab 4 Rätseln erscheint ein Balken, das schwächste zuerst. Antippen wählt Motive aus – **eines oder mehrere**, oder per Knopf die drei schwächsten; „Üben starten“ holt sie in Leicht, Mittel oder Schwer. Bei mehreren kommt jedes gleich oft dran, und welches es war, steht erst nach der Lösung da. Übersprungene Rätsel zählen nicht.
+* **Stärken und Schwächen:** Lichess nennt zu jedem Rätsel die Motive. Je Motiv zählen die letzten 30 Rätsel; ab 4 Rätseln erscheint ein Balken, das schwächste zuerst. Antippen wählt Motive aus – **eines oder mehrere**, oder per Knopf die drei schwächsten; „Üben starten“ holt sie in der gewählten Stärke: Leicht (1000–1300), Mittel (1300–1600), Schwer (1600–1900), Sehr schwer (1900–2200). Lichess hält die Stärke nur bei häufigen Motiven ein; darum sucht die Seite selbst die passenden aus mehreren Vorschlägen heraus. Bei seltenen Motiven kommt das nächstliegende. Umschalten wirkt ab dem nächsten Rätsel. **„Zufällig üben“** mischt alles, ohne das Motiv zu verraten. Bei mehreren kommt jedes gleich oft dran, und welches es war, steht erst nach der Lösung da. Übersprungene Rätsel zählen nicht.
 * Tagesserie, Fehler und Motive stehen **nur in diesem Browser** (`taktik-tag`, `taktik-fehler`, `taktik-motive`).
 
 ### Herausforderung per Link

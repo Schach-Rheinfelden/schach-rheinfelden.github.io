@@ -2531,6 +2531,10 @@
        doppelt und drehte die Richtung sofort wieder zurueck. */
     let gestartet = false;
 
+    /* Startseite: nur das Mini-Rennen im Verweis zur Zeitreise. Die Datei kommt dort
+       erst beim Hinscrollen, also nach DOMContentLoaded. */
+    if (istGast_() && document.querySelector('.start-blick .zr-mini')) window.BestenlisteDaten.laden().then(verweisBeleben_).catch(() => { /* der Verweis bleibt auch so */ });
+
     document.addEventListener('DOMContentLoaded', async function () {
         if (gestartet) return;
         gestartet = true;

@@ -329,15 +329,15 @@
             }).join('') + '</tr>').join('') + '</tbody></table></div><p class="lc-hinweis">Einzelpunkte der Mannschaft links gegen die Mannschaft oben. Antippen öffnet die Begegnung.</p>';
             return;
         }
-        const n = L.teams.length, g = L.gespielt, W = Math.max(280, el.clientWidth || 520), zh = 36, H = n * zh + 30, eng = W < 460, lang = eng ? 14 : 23, rechts = eng ? 116 : 172, links = 30;
-        const X = i => g === 1 ? links + 20 : links + (i - 1) / (g - 1) * (W - rechts - links), Y = rg => 4 + (rg - 0.5) * zh, rang = (t, i) => L.tabelle[i].find(e => e.team === t).platz;
+        const n = L.teams.length, g = L.gespielt, W = Math.max(280, el.clientWidth || 520), zh = 36, H = n * zh + 30, eng = W < 460, lang = eng ? 14 : 23, rechts = eng ? 122 : 178, links = 13;
+        const X = i => g === 1 ? links + 20 : links + (i - 1) / (g - 1) * (W - rechts - links), Y = rg => 4 + (rg - 0.5) * zh, rad = Math.max(7, Math.min(10, g > 1 ? (W - rechts - links) / (g - 1) / 2 - 1 : 10)).toFixed(1), zeile = (t, i) => L.tabelle[i].find(e => e.team === t), rang = (t, i) => zeile(t, i).platz;
         const kurz = t => t.length > lang ? t.slice(0, lang - 1) + '…' : t, nr = Array.from({ length: g }, (_, i) => i + 1);
         const pfad = t => nr.map(i => { const x = X(i), y = Y(rang(t, i)); if (i === 1) return 'M' + x + ',' + y; const m = (X(i - 1) + x) / 2; return 'C' + m + ',' + Y(rang(t, i - 1)) + ' ' + m + ',' + y + ' ' + x + ',' + y; }).join('');
         // Unsere und die hervorgehobene Linie zuletzt, damit sie oben liegen
         const teams = L.teams.slice().sort((a, b) => (a === z.team) - (b === z.team) || eigen(a) - eigen(b));
-        el.innerHTML = '<svg class="lc-verlauf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Platzierung aller Mannschaften nach jeder Runde"><rect class="jetzt" x="' + (X(r) - 14) + '" y="2" width="28" height="' + (H - 2) + '" rx="14"/>'
-            + nr.map(i => '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle">R' + i + '</text>').join('') + L.teams.map((_, i) => '<text x="2" y="' + (Y(i + 1) + 4) + '">' + (i + 1) + '</text>').join('')
-            + teams.map(t => '<g class="lc-linie ' + teamKlasse(t) + '" data-lc="team:' + esc(t) + '"><title>' + esc(t) + '</title><path class="greif" d="' + pfad(t) + '"/><path d="' + pfad(t) + '"/>' + nr.map(i => '<circle cx="' + X(i) + '" cy="' + Y(rang(t, i)) + '" r="4.5"/>').join('') + '<text x="' + (X(g) + 17) + '" y="' + (Y(rang(t, g)) + 4) + '">' + esc(kurz(t)) + '</text></g>').join('') + '</svg><p class="lc-hinweis">Linie oder Name antippen, um eine Mannschaft hervorzuheben.</p>';
+        el.innerHTML = '<svg class="lc-verlauf raenge" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Platzierung aller Mannschaften nach jeder Runde"><rect class="jetzt" x="' + (X(r) - 14) + '" y="2" width="28" height="' + (H - 2) + '" rx="14"/>'
+            + nr.map(i => '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle">R' + i + '</text>').join('')
+            + teams.map(t => '<g class="lc-linie ' + teamKlasse(t) + '" data-lc="team:' + esc(t) + '"><title>' + esc(t) + '</title><path class="greif" d="' + pfad(t) + '"/><path d="' + pfad(t) + '"/>' + nr.map(i => '<circle cx="' + X(i) + '" cy="' + Y(rang(t, i)) + '" r="' + rad + '"/><text class="z" x="' + X(i) + '" y="' + (Y(rang(t, i)) + 4) + '" text-anchor="middle">' + zeile(t, i).rang + '</text>').join('') + '<text x="' + (X(g) + 19) + '" y="' + (Y(rang(t, g)) + 4) + '">' + esc(kurz(t)) + '</text></g>').join('') + '</svg><p class="lc-hinweis">Die Zahl ist der Rang – punktgleiche Mannschaften haben dieselbe. Linie oder Name antippen, um eine Mannschaft hervorzuheben.</p>';
     }
     /** Alle Runden der hervorgehobenen Mannschaft auf einen Blick. */
     function zeichneWeg() {

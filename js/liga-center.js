@@ -144,7 +144,9 @@
                 l.lauf.get(team).forEach((x, i) => { if (i <= r && x.s.gespielt) { e.sp++; e.mp += x.mp; e.ep += x.ep; } });
                 return e;
             }).sort((a, b) => b.mp - a.mp || b.ep - a.ep || a.sp - b.sp || a.team.localeCompare(b.team, 'de'));
-            l.tabelle[r].forEach((e, i) => { e.rang = i + 1; });
+            // Gleich viele Mannschafts- UND Einzelpunkte: gleicher Rang (1, 2, 2, 4). "platz" ist die Zeile
+            // in der Tabelle und immer eindeutig - fuer Verlaufslinien und Kreuztabelle.
+            l.tabelle[r].forEach((e, i, st) => { const v = st[i - 1]; e.platz = i + 1; e.rang = v && v.mp === e.mp && v.ep === e.ep ? v.rang : i + 1; });
         }
         const sp = new Map();
         spiele.forEach(s => s.bretter.forEach(b => [[b.heim, b.gast, s.heim, s.gast], [b.gast, b.heim, s.gast, s.heim]].forEach(([ich, er, team, gegnerteam]) => {
@@ -296,7 +298,7 @@
         const st = L.tabelle[r], alt = new Map((r > 1 ? L.tabelle[r - 1] : []).map(e => [e.team, e.rang])), max = Math.max(1, ...st.map(e => e.ep));
         tb.innerHTML = st.map(e => {
             const d = alt.has(e.team) ? alt.get(e.team) - e.rang : 0, n = Math.abs(d);
-            return '<tr data-team="' + esc(e.team) + '" class="' + teamKlasse(e.team) + '"><td><b>' + e.rang + '</b>' + (d ? '<i class="' + (d > 0 ? 'auf' : 'ab') + '" title="' + n + (n === 1 ? ' Platz ' : ' Plätze ') + (d > 0 ? 'gewonnen' : 'verloren') + '">' + (d > 0 ? '▲' : '▼') + n + '</i>' : '') + '</td>'
+            return '<tr data-team="' + esc(e.team) + '" class="' + teamKlasse(e.team) + '"><td><b' + (st.filter(x => x.rang === e.rang).length > 1 ? ' title="Geteilter Rang: gleich viele Mannschafts- und Einzelpunkte"' : '') + '>' + e.rang + '</b>' + (d ? '<i class="' + (d > 0 ? 'auf' : 'ab') + '" title="' + n + (n === 1 ? ' Platz ' : ' Plätze ') + (d > 0 ? 'gewonnen' : 'verloren') + '">' + (d > 0 ? '▲' : '▼') + n + '</i>' : '') + '</td>'
                 + '<td>' + knopf('team:' + e.team, esc(e.team), 'lc-team', ' title="Hervorheben"') + '</td><td class="lc-nurbreit">' + form(L.lauf.get(e.team), r, 5) + '</td><td>' + e.sp + '</td><td><b>' + pkt(e.mp) + '</b></td><td><span class="lc-ep"><i style="width:' + (e.ep / max * 100).toFixed(1) + '%"></i><b>' + pkt(e.ep) + '</b></span></td></tr>';
         }).join('');
         wurzel.querySelectorAll('.lc-runde').forEach(k => { const an = k.dataset.lc === 'stand:' + r; k.classList.toggle('aktiv', an); k.setAttribute('aria-pressed', String(an)); });
@@ -318,7 +320,7 @@
     function zeichneBild(r) {
         const el = teil('bild'), st = L.tabelle[r];
         if (z.bild === 'kreuz') {
-            el.innerHTML = '<div class="lc-breit"><table class="lc-kreuz"><thead><tr><th></th><th></th>' + st.map(e => '<th title="' + esc(e.team) + '">' + e.rang + '</th>').join('') + '</tr></thead><tbody>' + st.map(a => '<tr class="' + teamKlasse(a.team) + '"><td>' + a.rang + '</td><th scope="row">' + esc(a.team) + '</th>' + st.map(b => {
+            el.innerHTML = '<div class="lc-breit"><table class="lc-kreuz"><thead><tr><th></th><th></th>' + st.map(e => '<th title="' + esc(e.team) + '">' + e.platz + '</th>').join('') + '</tr></thead><tbody>' + st.map(a => '<tr class="' + teamKlasse(a.team) + '"><td>' + a.platz + '</td><th scope="row">' + esc(a.team) + '</th>' + st.map(b => {
                 if (a === b) return '<td class="selbst"></td>';
                 const lf = L.lauf.get(a.team), i = lf.findIndex(x => x && x.gegner === b.team), x = lf[i];
                 if (!x) return '<td></td>';
@@ -328,7 +330,7 @@
             return;
         }
         const n = L.teams.length, g = L.gespielt, W = Math.max(280, el.clientWidth || 520), zh = 36, H = n * zh + 30, eng = W < 460, lang = eng ? 14 : 23, rechts = eng ? 116 : 172, links = 30;
-        const X = i => g === 1 ? links + 20 : links + (i - 1) / (g - 1) * (W - rechts - links), Y = rg => 4 + (rg - 0.5) * zh, rang = (t, i) => L.tabelle[i].find(e => e.team === t).rang;
+        const X = i => g === 1 ? links + 20 : links + (i - 1) / (g - 1) * (W - rechts - links), Y = rg => 4 + (rg - 0.5) * zh, rang = (t, i) => L.tabelle[i].find(e => e.team === t).platz;
         const kurz = t => t.length > lang ? t.slice(0, lang - 1) + '…' : t, nr = Array.from({ length: g }, (_, i) => i + 1);
         const pfad = t => nr.map(i => { const x = X(i), y = Y(rang(t, i)); if (i === 1) return 'M' + x + ',' + y; const m = (X(i - 1) + x) / 2; return 'C' + m + ',' + Y(rang(t, i - 1)) + ' ' + m + ',' + y + ' ' + x + ',' + y; }).join('');
         // Unsere und die hervorgehobene Linie zuletzt, damit sie oben liegen

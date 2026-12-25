@@ -6860,6 +6860,11 @@ body.light-theme #liga-center, body.light-theme #lc-fenster { --lc-s: #047857; -
 .lc-linie.fokus path { stroke-width: 4.5; opacity: 1; } .lc-linie.fokus:not(.eigen) path { stroke: #38bdf8; } .lc-linie.fokus:not(.eigen) circle { fill: #38bdf8; opacity: 1; } .lc-linie.fokus text { font-weight: 700; } .lc-linie.fokus:not(.eigen) text { fill: #38bdf8; }
 body.light-theme .lc-linie.fokus:not(.eigen) path { stroke: #0369a1; } body.light-theme .lc-linie.fokus:not(.eigen) circle, body.light-theme .lc-linie.fokus:not(.eigen) text { fill: #0369a1; }
 
+/* Verlauf mit dem Rang im Punkt (Liga-Center) */
+.raenge .lc-linie circle { fill: var(--surface-color); stroke: var(--text-secondary); stroke-width: 1.5; opacity: 1; } .raenge .lc-linie .z { fill: var(--text-secondary); font-size: 11px; font-weight: 700; }
+.raenge .lc-linie:hover circle { stroke: var(--text-primary); } .raenge .lc-linie.eigen circle { fill: var(--accent-color); stroke: var(--accent-color); } .raenge .lc-linie.eigen .z { fill: #1a1205; }
+.raenge .lc-linie.fokus:not(.eigen) circle { fill: #38bdf8; stroke: #38bdf8; } .raenge .lc-linie.fokus:not(.eigen) .z { fill: #06121d; } body.light-theme .raenge .lc-linie.fokus:not(.eigen) circle { fill: #0369a1; stroke: #0369a1; } body.light-theme .raenge .lc-linie.fokus:not(.eigen) .z { fill: #fff; }
+
 .lc-kreuz { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 0.86rem; font-variant-numeric: tabular-nums; } .lc-kreuz th, .lc-kreuz td { padding: 0; text-align: center; font-weight: 500; color: var(--text-secondary); }
 .lc-kreuz tbody th { min-width: 7.5rem; padding-right: 0.4rem; text-align: left; line-height: 1.2; color: var(--text-primary); } #liga-center .lc-kreuz tr.eigen th { color: var(--lc-gold); font-weight: 700; } .lc-kreuz .selbst { background: repeating-linear-gradient(45deg, var(--glass-border) 0 2px, transparent 2px 6px); border-radius: 6px; }
 .lc-zelle { width: 100%; min-width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; font-weight: 700; font-size: 0.86rem; cursor: pointer; } .lc-zelle:hover { box-shadow: 0 0 0 2px var(--accent-color); }

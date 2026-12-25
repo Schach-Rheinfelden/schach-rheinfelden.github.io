@@ -1123,10 +1123,11 @@ window.getOrFetchEventsForBadge = async function () {
         window.cachedEventsDataForBadge = globalEventsData;
         return window.cachedEventsDataForBadge;
     }
-    let eventsData = [];
+    let eventsData = [], geladen = false;
     try {
         const evResp = await window.fetchCSVSource('data/events.csv');
         if (evResp.ok) {
+            geladen = true;
             const evText = await window.fetchTextWithEncoding(evResp);
             const evRows = parseCSVShared(evText);
             if (evRows.length > 1) {
@@ -1144,7 +1145,9 @@ window.getOrFetchEventsForBadge = async function () {
                 }
             }
         }
-    } catch (e) { /* Events optional für Badge */ }
+    } catch (e) { geladen = false; }
+    // Fehlgeschlagen: nicht merken und null melden - sonst hiesse es "18-20 Uhr", obwohl abgesagt sein kann.
+    if (!geladen) return null;
     window.cachedEventsDataForBadge = eventsData;
     return eventsData;
 };
@@ -1298,12 +1301,30 @@ window.findClosingEvent = function (training, eventsData) {
     return null;
 };
 
+/* Bleibt die Seite ueber Mitternacht offen, stimmt "Heute" nicht mehr: beim Zurueckkehren neu bestimmen. */
+document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !window.heuteAnzeigeTag || window.heuteAnzeigeTag === new Date().toDateString() || !window.globalInfoData) return;
+    window.cachedEventsDataForBadge = null;
+    window.initTodayStatusBadge(window.globalInfoData, []);
+});
+
 window.initTodayStatusBadge = function (info, eventsData) {
     const badge = document.getElementById('nav-today-badge');
     if (!badge || !info) return;
 
-    const eventsList = eventsData || window.cachedEventsDataForBadge || (typeof globalEventsData !== 'undefined' ? globalEventsData : []);
-    if (eventsList && eventsList.length > 0) window.cachedEventsDataForBadge = eventsList;
+    /* Ohne Termine laesst sich nicht sagen, ob heute gespielt wird: Ein Ausfall steht nur dort.
+       app.js ruft auf Unterseiten (?page=...) mit einer leeren Liste auf, weil es die Termine
+       noch nicht gesetzt hat. Kam dieser Aufruf zuletzt (langsame Verbindung), stand am 24.12.2026
+       "18-20 Uhr" statt "kein Freizeitschach". Leer heisst darum: selbst nachsehen. */
+    const global = typeof globalEventsData !== 'undefined' ? globalEventsData : null;
+    const eventsList = [eventsData, window.cachedEventsDataForBadge, global].find(l => l && l.length) || window.cachedEventsDataForBadge;
+    window.heuteAnzeigeTag = new Date().toDateString();
+    if (eventsList) window.cachedEventsDataForBadge = eventsList;
+    else if (!String(info.todayOverrideText || info.todayoverridetext || info.todayOverride || info.todayoverride || info.today_override || '').trim()) {   // von Hand gesetzter Text braucht keine Termine
+        if (eventsData === null) { badge.classList.add('hidden'); return; }   // Laden gescheitert: lieber nichts behaupten
+        window.getOrFetchEventsForBadge().then(l => window.initTodayStatusBadge(info, l));
+        return;
+    }
 
     let showFlag = info.showTodayStatus !== undefined ? info.showTodayStatus : (info.showtodaystatus !== undefined ? info.showtodaystatus : (info.show_today_status !== undefined ? info.show_today_status : 'ja'));
     if (showFlag === undefined || showFlag === null || String(showFlag).trim() === '') showFlag = 'ja'; // leer = Badge anzeigen (Default)

@@ -17,7 +17,7 @@
    am ENDE einer Saison; Ereignisse werden darum nur dort bestimmt.
 
    ══ LINKS ══
-   zeitreise.html?saison=2015&wert=quote&fenster=5&top=20&team=Rhy 1&wettbewerb=SGM&folge=Name
+   zeitreise.html?saison=2015&wert=quote&min=30&fenster=5&top=20&team=Rhy 1&wettbewerb=SGM&folge=Name
    zeitreise.html?ansicht=karte&ab=10&saison=2015&folge=Name
    zeitreise.html?ansicht=duell&a=Name&b=Name&nach=partien
    =========================================================================== */
@@ -25,10 +25,11 @@
     'use strict';
 
     const SEKUNDEN_JE_SAISON = 1.7;
-    const FENSTER = 5;                 // "letzte 5 Saisons"
+    const FENSTER = [3, 5, 10];        // "Letzte n Saisons" zur Auswahl; 0 = ewig
     const ANZAHL = [5, 10, 12, 20, 30, 50], ANZAHL_STANDARD = 12;   // dazu "alle"
     const AB = [5, 10, 20, 40], AB_STANDARD = 20;   // Karte: ab so vielen Partien erscheint jemand
-    const MIN_QUOTE = { ewig: 20, fenster: 10 };   // Partien, ab denen eine Quote zaehlt
+    // Partien, ab denen eine Erfolgsquote zaehlt: waehlbar, sonst je nach Zeitraum
+    const MIN = [5, 10, 20, 30, 50], minStandard = fenster => fenster && fenster < 10 ? 10 : 20;
     const WERTE = {
         punkte: { text: 'Punkte', einheit: 'Punkte' },
         siege: { text: 'Siege', einheit: 'Siege' },
@@ -72,8 +73,8 @@
         return folge[i] + (folge[i + 1] - folge[i]) * (t - i);
     }
     /** Rangliste zum Zeitpunkt t - Gleichstand nach denselben Regeln wie die Bestenliste. */
-    function standAn(liste, t, wert, fenster) {
-        const ab = fenster ? t - FENSTER : -1, min = fenster ? MIN_QUOTE.fenster : MIN_QUOTE.ewig;
+    function standAn(liste, t, wert, fenster, mind) {
+        const ab = fenster ? t - fenster : -1, min = mind || minStandard(fenster);
         const raus = [];
         liste.forEach(r => {
             const x = k => bei(r[k], t) - (ab > 0 ? bei(r[k], ab) : 0);
@@ -90,10 +91,10 @@
         return raus;
     }
     /** Wer stand am Ende jeder Saison vorne? Zusammenhaengende Jahre = eine Regentschaft. */
-    function regentschaften(liste, n, wert, fenster) {
+    function regentschaften(liste, n, wert, fenster, mind) {
         const raus = [];
         for (let k = 1; k <= n; k++) {
-            const erster = standAn(liste, k, wert, fenster)[0];
+            const erster = standAn(liste, k, wert, fenster, mind)[0];
             const letzte = raus[raus.length - 1];
             if (letzte && (erster ? letzte.r === erster.r : !letzte.r)) letzte.bis = k;
             else raus.push({ r: erster ? erster.r : null, von: k, bis: k });
@@ -101,8 +102,8 @@
         return raus;
     }
     /** Was in Saison k geschah - nur Aussagen, die am Saisonende belegt sind. */
-    function ereignisse(liste, k, wert, fenster) {
-        const jetzt = standAn(liste, k, wert, fenster), vor = standAn(liste, k - 1, wert, fenster), raus = [];
+    function ereignisse(liste, k, wert, fenster, mind) {
+        const jetzt = standAn(liste, k, wert, fenster, mind), vor = standAn(liste, k - 1, wert, fenster, mind), raus = [];
         if (jetzt.length && vor.length && jetzt[0].r !== vor[0].r) raus.push({ art: 'krone', r: jetzt[0].r, statt: vor[0].r });
         // Saisonbeste: meiste Punkte in genau dieser Saison
         let best = null;
@@ -241,7 +242,7 @@
         const teams = [...new Set(daten.zeilen.map(z => z.team))].sort((a, b) => a.localeCompare(b, 'de'));
         const ligen = [...new Set(daten.zeilen.map(z => z.liga))].sort((a, b) => a.localeCompare(b, 'de'));
 
-        const nachPunkten = standAn(alle, n, 'punkte', false);
+        const nachPunkten = standAn(alle, n, 'punkte', 0);
         // Eine Farbe je Person, vergeben nach Rang: So liegen gerade die Toene derer weit
         // auseinander, die im Rennen nebeneinander stehen. Gold (35-62 Grad) bleibt der Auswahl.
         const TON = new Map();
@@ -250,7 +251,7 @@
             TON.set(e.r.id, Math.round(h >= 30 && h <= 66 ? h + 40 : h));
         });
         const z = {
-            ansicht: 'rennen', t: n, spielt: false, tempo: 1, wert: 'punkte', fenster: false, team: 'alle', liga: 'alle', folge: null, top: ANZAHL_STANDARD, ab: AB_STANDARD, zuletzt: 'a',
+            ansicht: 'rennen', t: n, spielt: false, tempo: 1, wert: 'punkte', fenster: 0, mind: 0, team: 'alle', liga: 'alle', folge: null, top: ANZAHL_STANDARD, ab: AB_STANDARD, zuletzt: 'a',
             a: nachPunkten[0].r.id, b: (nachPunkten[1] || nachPunkten[0]).r.id, nach: 'saison', liste: alle
         };
 
@@ -261,7 +262,8 @@
             if (['duell', 'karte'].includes(p.get('ansicht'))) z.ansicht = p.get('ansicht');
             if (AB.includes(Number(p.get('ab')))) z.ab = Number(p.get('ab'));
             if (WERTE[p.get('wert')]) z.wert = p.get('wert');
-            if (p.get('fenster') === String(FENSTER)) z.fenster = true;
+            if (FENSTER.includes(Number(p.get('fenster')))) z.fenster = Number(p.get('fenster'));
+            if (MIN.includes(Number(p.get('min'))) && Number(p.get('min')) !== minStandard(z.fenster)) z.mind = Number(p.get('min'));
             if (teams.includes(p.get('team'))) z.team = p.get('team');
             if (ligen.includes(p.get('wettbewerb'))) z.liga = p.get('wettbewerb');
             if (p.get('top') === 'alle') z.top = 0; else if (ANZAHL.includes(Number(p.get('top')))) z.top = Number(p.get('top'));
@@ -276,7 +278,7 @@
         })();
         function adresse() {
             const u = new URL(location.href);
-            ['page', 'ansicht', 'wert', 'fenster', 'top', 'ab', 'team', 'wettbewerb', 'saison', 'folge', 'a', 'b', 'nach'].forEach(k => u.searchParams.delete(k));
+            ['page', 'ansicht', 'wert', 'fenster', 'min', 'top', 'ab', 'team', 'wettbewerb', 'saison', 'folge', 'a', 'b', 'nach'].forEach(k => u.searchParams.delete(k));
             const s = (k, v) => u.searchParams.set(k, v);
             if (z.ansicht === 'duell') {
                 s('ansicht', 'duell'); s('a', nachId.get(z.a).person.anzeige); s('b', nachId.get(z.b).person.anzeige);
@@ -287,7 +289,8 @@
                     if (z.ab !== AB_STANDARD) s('ab', z.ab);
                 } else {
                     if (z.wert !== 'punkte') s('wert', z.wert);
-                    if (z.fenster) s('fenster', FENSTER);
+                    if (z.fenster) s('fenster', z.fenster);
+                    if (z.wert === 'quote' && z.mind) s('min', z.mind);
                     if (z.top !== ANZAHL_STANDARD) s('top', z.top || 'alle');
                 }
                 if (z.team !== 'alle') s('team', z.team);
@@ -354,14 +357,15 @@
         function baueZeit() { if (z.ansicht === 'karte') baueKarte(); else baueRennen(); }
 
         function baueRennen() {
-            regent = regentschaften(z.liste, n, z.wert, z.fenster);
-            laengste = 0; for (let k = 1; k <= n; k++) laengste = Math.max(laengste, standAn(z.liste, k, z.wert, z.fenster).length);
+            regent = regentschaften(z.liste, n, z.wert, z.fenster, z.mind);
+            laengste = 0; for (let k = 1; k <= n; k++) laengste = Math.max(laengste, standAn(z.liste, k, z.wert, z.fenster, z.mind).length);
             vorne = null; bremse = 0;
             balken.clear(); sprung = true; gezeigteSaison = 0;
             teil('rennen').innerHTML =
                 '<div class="zr-werte" role="group" aria-label="Worum geht das Rennen?">' + Object.keys(WERTE).map(w => '<button type="button" class="ot-pille' + (z.wert === w ? ' aktiv' : '') + '" data-zr-wert="' + w + '" aria-pressed="' + (z.wert === w) + '">' + WERTE[w].text + '</button>').join('')
                 + '</div><div class="zr-filter">'
-                + '<div class="zr-schalter" role="group" aria-label="Zeitfenster"><button type="button" data-zr-fenster="0" class="' + (z.fenster ? '' : 'aktiv') + '" aria-pressed="' + !z.fenster + '">Ewig</button><button type="button" data-zr-fenster="1" class="' + (z.fenster ? 'aktiv' : '') + '" aria-pressed="' + z.fenster + '" title="Zu jedem Zeitpunkt zählen nur die ' + FENSTER + ' Saisons davor">Jeweils letzte ' + FENSTER + ' Saisons</button></div>'
+                + '<label class="zr-wahl" title="Zu jedem Zeitpunkt zählen für alle nur die gewählten Saisons davor"><span>Zeitraum</span><select data-zr-fenster><option value="0">Ewig</option>' + FENSTER.map(f => '<option value="' + f + '"' + (f === z.fenster ? ' selected' : '') + '>Letzte ' + f + ' Saisons</option>').join('') + '</select></label>'
+                + (z.wert === 'quote' ? '<label class="zr-wahl" title="Wer im gewählten Zeitraum weniger Partien hat, erscheint nicht"><span>Quote ab</span><select data-zr-min>' + MIN.map(m => '<option value="' + m + '"' + (m === (z.mind || minStandard(z.fenster)) ? ' selected' : '') + '>' + m + ' Partien</option>').join('') + '</select></label>' : '')
                 + wahl('Mannschaft', 'team', teams, z.team) + wahl('Wettbewerb', 'liga', ligen, z.liga)
                 + '<label class="zr-wahl"><span>Zeige</span><select data-zr-top>' + ANZAHL.map(a => '<option value="' + a + '"' + (a === z.top ? ' selected' : '') + '>Top ' + a + '</option>').join('')
                 + '<option value="0"' + (z.top ? '' : ' selected') + '>Alle</option></select></label></div>'
@@ -398,16 +402,16 @@
             r.style.setProperty('--fuell', ((Math.max(1, z.t) - 1) / (n - 1) * 100) + '%');
             const k = Math.max(1, Math.ceil(z.t - 1e-6)), rollt = z.ansicht === 'rennen' && z.fenster;
             // Gleitendes Fenster: Gold ist nur, was gerade zaehlt. Es wandert beim Abspielen mit.
-            r.style.setProperty('--ab', (rollt ? Math.max(0, (z.t - FENSTER - 1) / (n - 1) * 100) : 0) + '%');
+            r.style.setProperty('--ab', (rollt ? Math.max(0, (z.t - z.fenster - 1) / (n - 1) * 100) : 0) + '%');
             const sp = teil('spanne');
-            if (rollt && sp) { const von = Math.max(1, k - FENSTER + 1), neu = 'Gezählt wird gerade <b>' + etikett(von) + (von < k ? ' bis ' + etikett(k) : '') + '</b>. Das Fenster wandert beim Abspielen mit.'; if (sp.innerHTML !== neu) sp.innerHTML = neu; }
+            if (rollt && sp) { const von = Math.max(1, k - z.fenster + 1), neu = 'Gezählt wird für alle gerade <b>' + etikett(von) + (von < k ? ' bis ' + etikett(k) : '') + '</b>. Das Fenster wandert beim Abspielen mit.'; if (sp.innerHTML !== neu) sp.innerHTML = neu; }
             r.setAttribute('aria-valuetext', 'Saison ' + etikett(k));
         }
         /** Ein Bild des Rennens. dt = 0: sofort hinstellen, ohne Gleiten. */
         function zeichneStand(dt) {
             // Hoehe der Buehne bleibt waehrend des Rennens gleich; viele Zeilen werden schmaler.
             const zeilen = Math.max(1, Math.min(z.top || laengste, laengste)), hoehe = zeilen <= 12 ? (eng() ? 36 : 42) : zeilen <= 20 ? (eng() ? 30 : 34) : 27;
-            const stand = standAn(z.liste, z.t, z.wert, z.fenster), oben = stand.slice(0, zeilen);
+            const stand = standAn(z.liste, z.t, z.wert, z.fenster, z.mind), oben = stand.slice(0, zeilen);
             const verfolgt = z.folge && stand.find(e => e.r.id === z.folge);
             if (verfolgt && verfolgt.rang > zeilen) oben[zeilen - 1] = verfolgt;   // bleibt sichtbar, mit echtem Rang
             const weich = dt && !sprung ? 1 - Math.exp(-dt * 0.0085) : 1;
@@ -427,7 +431,8 @@
                         + '<span class="zr-kopf">' + B.avatarHTML(e.r.person, hoehe - 10) + '</span><span class="zr-text"><b>' + esc(kurzName(e.r.person)) + '</b><i><span class="zr-ganz"></span><span class="zr-halb"></span></i></span>';
                     kasten.appendChild(el);
                     q = { el, y: sprung || !dt ? i * hoehe : zeilen * hoehe, rang: el.children[0], stab: el.children[1], kopf: el.children[2], text: el.children[3], ganz: el.querySelector('.zr-ganz'), halb: el.querySelector('.zr-halb') };
-                    q.textBreite = (q.text.firstChild.offsetWidth || 100) + (z.wert === 'quote' ? 62 : 44);   // Name + Platz fuer den breitesten Wert
+                    q.wertBreite = z.wert === 'quote' ? 62 : 44;
+                    q.textBreite = (q.text.firstChild.offsetWidth || 100) + q.wertBreite;   // Name + Platz fuer den breitesten Wert
                     balken.set(e.r.id, q);
                 }
                 const y = i * hoehe;
@@ -444,6 +449,15 @@
                 q.kopf.style.transform = 'translateX(' + (rand + l - kopf - 2).toFixed(1) + 'px)';
                 q.text.style.transform = innen ? 'translateX(' + (rand + l - kopf - 10) + 'px) translateX(-100%)' : 'translateX(' + (rand + l + 8) + 'px)';
                 q.innen = innen; q.text.classList.toggle('innen', innen);
+                // Handy: Passt beides zusammen weder in den Balken noch daneben, steht der Name
+                // darin und die Zahl daneben. Reicht auch das nicht, wird der Name gekuerzt.
+                const name = q.text.firstChild, frei = l - kopf - 14, eng1 = innen && frei < q.textBreite, nameBreite = q.textBreite - q.wertBreite;
+                const geteilt = eng1 && frei >= nameBreite && platz - l - 8 >= q.wertBreite - 8;
+                if (geteilt) q.text.style.transform = 'translateX(' + (rand + l - kopf - 10 - nameBreite) + 'px)';
+                q.text.classList.toggle('geteilt', geteilt);
+                q.text.style.gap = geteilt ? kopf + 18 + 'px' : '';
+                const kurz = eng1 && !geteilt ? Math.max(30, Math.round(frei - q.wertBreite)) + 'px' : '';
+                if (name.style.maxWidth !== kurz) name.style.maxWidth = kurz;
                 q.rang.textContent = e.rang;
                 wertSetzen(q, e);
                 q.el.classList.toggle('erster', e.rang === 1);
@@ -460,7 +474,7 @@
             sprung = false;
             const leer = wurzel.querySelector('.zr-leer');
             leer.hidden = !!oben.length;
-            if (!oben.length) leer.textContent = z.wert === 'quote' ? 'Noch niemand mit genügend Partien für eine Quote.' : 'In dieser Auswahl wurde bis dahin noch nicht gespielt.';
+            if (!oben.length) leer.textContent = z.wert === 'quote' ? 'Noch niemand mit ' + (z.mind || minStandard(z.fenster)) + ' Partien in diesem Zeitraum.' : 'In dieser Auswahl wurde bis dahin noch nicht gespielt.';
             const k = Math.min(n, Math.max(1, Math.ceil(z.t - 1e-6)));
             if (k !== gezeigteSaison) {
                 gezeigteSaison = k;
@@ -492,7 +506,7 @@
         function moment() {
             const k = Math.min(n, Math.max(1, Math.ceil(z.t - 1e-6))), q = regent.find(x => k >= x.von && k <= x.bis);
             if (!q || !q.r || q.von !== k || k === 1 || vorne === k) return;
-            const erster = standAn(z.liste, z.t, z.wert, z.fenster)[0];
+            const erster = standAn(z.liste, z.t, z.wert, z.fenster, z.mind)[0];
             if (!erster || erster.r.id !== q.r.id) return;
             vorne = k; bremse = 1700;
             const el = teil('moment');
@@ -512,7 +526,7 @@
         function springe(t) { z.spielt = false; z.t = Math.max(1, Math.min(n, t)); pult(); adresseSchreiben(); anstossen(); }
         const nameKnopf = r => '<button type="button" class="zr-name" data-zr-person="' + esc(r.id) + '">' + esc(r.person.anzeige) + '</button>';
         function zeichneChronik(k) {
-            const liste = ereignisse(z.liste, k, z.wert, z.fenster);
+            const liste = ereignisse(z.liste, k, z.wert, z.fenster, z.mind);
             const satz = e => e.art === 'krone' ? '<li><span>👑</span><p>' + nameKnopf(e.r) + ' übernimmt die Spitze von ' + nameKnopf(e.statt) + '.</p></li>'
                 : e.art === 'stern' ? '<li><span>⭐</span><p>Punktbeste der Saison: ' + nameKnopf(e.r) + ' mit <b>' + B.punkteText(e.p) + ' aus ' + e.g + '</b>.</p></li>'
                     : e.art === 'auf' ? '<li><span>🚀</span><p>' + nameKnopf(e.r) + ' klettert um <b>' + e.d + ' Plätze</b> auf Rang ' + e.rang + '.</p></li>'
@@ -1003,7 +1017,6 @@
             const d = k.dataset;
             if (d.zrAnsicht) { if (d.zrAnsicht !== z.ansicht) ansicht(d.zrAnsicht); }
             else if (d.zrWert) { z.wert = d.zrWert; z.spielt = false; baueRennen(); adresseSchreiben(); }
-            else if (d.zrFenster) { z.fenster = d.zrFenster === '1'; z.spielt = false; baueRennen(); adresseSchreiben(); }
             else if (d.zrRegent) { const q = regent[Number(d.zrRegent)]; springe(q.von); }
             else if (d.zrPerson) verfolge(d.zrPerson);
             else if (d.zrNach) { z.nach = d.zrNach; baueDuell(); adresseSchreiben(); }
@@ -1032,6 +1045,11 @@
             if (e === teil('regler')) springe(Math.round(Number(e.value)));   // loslassen: auf das Saisonende einrasten
             else if (e.dataset.zrAb !== undefined) { z.ab = Number(e.value); const lief = z.spielt; z.spielt = false; baueZeit(); adresseSchreiben(); if (lief) spielen(true); }
             else if (e === teil('finde')) { if (e.value) { if (e.value !== z.folge) verfolge(e.value); } else if (z.folge) verfolge(z.folge); }
+            else if (e.dataset.zrFenster !== undefined || e.dataset.zrMin !== undefined) {
+                if (e.dataset.zrFenster !== undefined) z.fenster = Number(e.value); else z.mind = Number(e.value);
+                if (z.mind === minStandard(z.fenster)) z.mind = 0;   // Vorgabe: passt sich dem Zeitraum an
+                const lief = z.spielt; z.spielt = false; baueRennen(); adresseSchreiben(); if (lief) spielen(true);
+            }
             else if (e.dataset.zrTop !== undefined) { z.top = Number(e.value); const lief = z.spielt; z.spielt = false; baueRennen(); adresseSchreiben(); if (lief) spielen(true); }
             else if (e.dataset.zrWahl) {
                 z[e.dataset.zrWahl === 'team' ? 'team' : 'liga'] = e.value;
@@ -1068,7 +1086,7 @@
         z.liste = reihen(daten.spieler, jahre, z.team, z.liga);
         ansicht(z.ansicht);
         bildlaufZurueck();
-        return { gegner: id => gegnerFuer(nachId.get(id), alle, n), duellBild: zeichneDuellBild, karte: () => K, z, n, jahre, alle, springe, spielen, stand: () => standAn(z.liste, z.t, z.wert, z.fenster), regent: () => regent, duell: () => D, tipps: () => tipps, ereignisse: k => ereignisse(z.liste, k, z.wert, z.fenster) };
+        return { gegner: id => gegnerFuer(nachId.get(id), alle, n), duellBild: zeichneDuellBild, karte: () => K, z, n, jahre, alle, springe, spielen, stand: () => standAn(z.liste, z.t, z.wert, z.fenster, z.mind), regent: () => regent, duell: () => D, tipps: () => tipps, ereignisse: k => ereignisse(z.liste, k, z.wert, z.fenster, z.mind) };
     }
 
     async function start() {

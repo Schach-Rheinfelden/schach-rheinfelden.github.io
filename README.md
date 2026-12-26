@@ -1078,8 +1078,8 @@ Interaktive Statistikseite zur ewigen Bestenliste mit eigener Datei `zeitreise.h
 
 ### Rennen
 * ▶ spielt alle Saisons ab, das Tempo ist wählbar (½×, 1×, 2×, 4×). Mit Regler oder Pfeiltasten springt man in jede Saison.
-* **Wertung:** Punkte, Siege, Partien oder Erfolgsquote (ab 20 Partien, bei „Jeweils letzte 5 Saisons“ ab 10). Gleichstand wird wie in der Bestenliste entschieden.
-* **Ewig / Jeweils letzte 5 Saisons:** Das Fenster wandert mit – in der Saison 2015 zählen 2011 bis 2015. Auf der Zeitleiste ist nur golden, was gerade zählt. Dazu Filter nach Mannschaft und Wettbewerb.
+* **Wertung:** Punkte, Siege, Partien oder Erfolgsquote. Bei der Quote erscheint daneben **„Quote ab … Partien“** (5, 10, 20, 30 oder 50): Wer im gewählten Zeitraum weniger gespielt hat, wird nicht aufgeführt. Vorgabe: 20, bei den letzten 3 oder 5 Saisons 10. Gleichstand wird wie in der Bestenliste entschieden.
+* **Zeitraum:** Ewig oder die letzten 3, 5 oder 10 Saisons. Das Fenster wandert mit – bei 5 Saisons zählen in der Saison 2015 die Jahre 2011 bis 2015. Es sind für alle dieselben Saisons, auch wenn jemand pausiert hat. Auf der Zeitleiste ist nur golden, was gerade zählt. Dazu Filter nach Mannschaft und Wettbewerb.
 * **Zeige:** Top 5, 10, 12, 20, 30, 50 oder alle. Bei vielen werden die Balken schmaler, das Pult mit ▶ bleibt beim Scrollen sichtbar.
 * **Neue Nummer 1:** Bei einem Führungswechsel bremst das Rennen kurz ab und blendet den Namen gross ein.
 * **Farbiger Streifen:** wer an den Saisonenden vorne stand. Antippen springt zum Beginn dieser Führung.
@@ -1106,4 +1106,4 @@ Interaktive Statistikseite zur ewigen Bestenliste mit eigener Datei `zeitreise.h
 „Laufbahn ansehen“ öffnet das Spielerfenster der Bestenliste direkt auf der Zeitreise (`BestenlisteDaten.laufbahnOeffnen`). Nach dem Schliessen steht alles wie zuvor. „Teilen“ im Fenster verschickt den Link zur Bestenliste.
 
 ### Links
-`zeitreise.html?` mit `saison=2016` (Saisonjahr), `&wert=quote`, `&fenster=5`, `&top=20` (oder `alle`), `&team=Rhy 1`, `&wettbewerb=SGM`, `&folge=Name` `ansicht=karte&ab=10` sowie `&ansicht=duell&a=Name&b=Name&nach=partien`. Ungültige Angaben werden still verworfen.
+`zeitreise.html?` mit `saison=2016` (Saisonjahr), `&wert=quote`, `&min=30` (nur bei der Quote), `&fenster=5` (3, 5 oder 10), `&top=20` (oder `alle`), `&team=Rhy 1`, `&wettbewerb=SGM`, `&folge=Name` `ansicht=karte&ab=10` sowie `&ansicht=duell&a=Name&b=Name&nach=partien`. Ungültige Angaben werden still verworfen.

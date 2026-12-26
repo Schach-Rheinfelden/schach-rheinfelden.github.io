@@ -6561,13 +6561,14 @@ body.light-theme .zr-jahr b { opacity: .32; }
 .zr-kopf .bl-avatar { border-width: 1.5px; box-shadow: none; }
 .zeitreise .zr-kopf .bl-avatar-leer { color: #fff !important; background: rgba(0, 0, 0, .35); border-color: rgba(255, 255, 255, .55); }
 .zr-text { position: absolute; left: 0; top: 0; height: 100%; display: flex; align-items: center; gap: 0.55rem; white-space: nowrap; font-size: 0.95rem; color: var(--text-primary); }
-.zr-text b { font-weight: 600; }
+.zr-text b { font-weight: 600; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; }
 .zr-text i { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--zr-a); }
 /* Feste Plaetze: Der Name bleibt ruhig stehen, egal ob 72 oder 72½ */
 .zr-text i { display: inline-flex; }
 .zr-ganz { min-width: 2ch; text-align: right; } .zr-halb { display: none; width: 0.85em; text-align: left; }
 .zr-bahn.punkte .zr-halb { display: block; } .zr-bahn.partien .zr-ganz { min-width: 3ch; } .zr-bahn.quote .zr-ganz { min-width: 5.4ch; }
 .zr-text.innen, .zr-text.innen i { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
+.zr-text.innen.geteilt i, .zr-balken.verfolgt .zr-text.innen.geteilt i { color: var(--zr-a); text-shadow: none; }
 .zr-balken:hover .zr-stab { filter: brightness(1.18); }
 .zr-balken.erster .zr-rang { color: var(--zr-a); font-size: 1.05rem; }
 .zr-balken.verfolgt .zr-stab { background: var(--gold-gradient) !important; box-shadow: 0 0 0 2px rgba(255, 255, 255, .5), 0 0 22px rgba(212, 175, 55, .7); }
@@ -6730,6 +6731,12 @@ body.light-theme .zr-kandidat, body.light-theme .zr-gegner-pille { border-color:
 .zr-kartenlegende { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 1.3rem; margin: 0.8rem 0 0; font-size: 0.82rem; color: var(--text-secondary); } .zr-kartenlegende span { display: inline-flex; align-items: center; gap: 0.45rem; }
 .zr-kartenlegende i { width: 12px; height: 12px; border-radius: 50%; } .zr-kartenlegende .a { background: var(--zr-a); } .zr-kartenlegende .b { background: var(--zr-b); } .zr-kartenlegende .hohl { border: 2px solid var(--text-secondary); }
 .zr-pult.ohne .zr-pult-oben { align-items: center; } .zr-pult.ohne .zr-tempo { margin-top: 0; } .zr-pult.ohne .zr-zeit { padding-top: 0.4rem; }
+@media (max-width: 560px) {
+    .zr-filter { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 0.6rem; }
+    .zr-filter > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .zr-filter .zr-wahl { flex-direction: column; align-items: stretch; gap: 0.2rem; min-width: 0; }
+    .zeitreise .zr-filter .zr-wahl select { width: 100%; max-width: none; padding: 0.42rem 0.45rem; font-size: 0.82rem; }
+}
 @media (max-width: 560px) { .zr-reiter button { white-space: nowrap; } .zr-karte-buehne { padding: 0.6rem 0.5rem; } .zr-wahl select[data-zr="finde"] { max-width: 11rem; } .zr-kartenbild text { font-size: 11px; } }
 
 /* Verweis auf der Bestenliste: links die Einladung, rechts ein echtes Mini-Rennen */

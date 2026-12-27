@@ -897,7 +897,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=22"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=23"></script>
 ```
 
 ### Was Besucher sehen
@@ -909,6 +909,14 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 * Ist ein `team` eingetragen, steht bei jedem **offenen** Turnier (Countdown, Karte, geplantes Turnier, Live-Hinweis, Countdown-Reiter) *„Mitspielen können nur Mitglieder des Lichess-Teams – Zuerst dem Team beitreten ↗"*. **Swiss-Turniere** sind auf Lichess immer an ein Team gebunden – dort das Team also unbedingt eintragen.
 * Turniere, die nicht zur Gesamtwertung zählen, stehen in einer Serie mit Gesamtwertung unter **„Weitere Turniere – Ohne Gesamtwertung"**, ohne Seriennummer. Im Turnier und im Countdown steht dezent *„· ohne Gesamtwertung"*.
 
+### Live: Die Seite hält sich selbst aktuell
+
+* Läuft ein Turnier, steht oben **Hier live verfolgen**. Im Turnier erscheinen bis zu **vier Live-Bretter** (die bestplatzierten Partien) mit Uhren; weitere Partien per Antippen, ein Brett führt zu Lichess. Beendete Partien zeigen kurz das Ergebnis und machen der nächsten Platz.
+* Lichess gibt die Züge mit **drei Halbzügen Verzögerung** heraus (gegen Vorsagen) und erlaubt höchstens acht Bretter gleichzeitig **je Internetanschluss**. Schauen im Vereinslokal mehrere über dasselbe WLAN zu, erscheint bei den Letzten ein Hinweis statt der Bretter.
+* Rangliste, Kreuztabelle und Partien: alle 15 Sekunden im geöffneten Turnier, sonst jede Minute. Anmeldungen: alle 2 Minuten. Der Start und das Ende (Podest, Gesamtwertung) kommen ebenfalls von selbst.
+* Im Hintergrund (anderer Tab, Handy gesperrt) ruht alles und holt beim Zurückkehren auf.
+* **Nicht** von selbst: neue Zeilen im Blatt `online-turniere` – dafür die Seite neu laden.
+
 ### Einladung und Rückblick
 
 * **Vor dem Turnier** stehen im Countdown drei Knöpfe: **In den Kalender** (Datei mit Beginn, Dauer und Link), **Einladung teilen** (fertiger Text samt Link auf unsere Seite) und **Einladungsbild** (mit dem Serienbild aus der Spalte `bild`). Darunter *„Zum ersten Mal dabei? So geht's"* mit den Schritten für Neulinge und den Regeln – anfangs zugeklappt. Dauer, Siegesserien, Berserk, Wertung, Variante und Teilnahmebedingungen kommen aus den Einstellungen des Turniers auf Lichess.
@@ -916,7 +924,7 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 
 ### Gesamtwertung
 
-* Jeder Spieler bekommt pro **beendetem** Turnier die Punkte seines Platzes (`punkte`) plus den Teilnahmepunkt (`teilnahme`). Wer angemeldet war, aber keine Partie gespielt hat, zählt nicht.
+* Jeder Spieler bekommt pro **beendetem** Turnier die Punkte seines Platzes (`punkte`) plus den Teilnahmepunkt (`teilnahme`). **Wer nur angemeldet war, bekommt nichts** – auch nicht, wenn er gepaart wurde und nicht erschienen ist, ein Freilos hatte oder nur kampflos gewann. Es zählt allein die Partienliste: mindestens eine begonnene Partie. Die Plätze werden ohne die Abwesenden gezählt; unter der Rangliste sind sie genannt. (Bei Turnieren über 300 Personen gilt eine Näherung.)
 * Umschaltbar: **Platzierung** (Punkte je Platz) oder **Turnierpunkte** (die echten Lichess-Punkte addiert).
 * **Streichresultate** (`streich`): die schlechtesten Ergebnisse jedes Spielers fallen weg; Besucher können die Zahl auch selbst ausprobieren. Gestrichene Werte erscheinen durchgestrichen.
 * Gleichstand teilt sich den Rang. CSV-Export per Knopf.

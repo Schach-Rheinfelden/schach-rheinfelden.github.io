@@ -29,7 +29,7 @@
     <meta property="og:site_name" content="Schach-Rheinfelden" />
 
     <!-- App Styles -->
-    <link rel="stylesheet" href="css/style.css?v=205">
+    <link rel="stylesheet" href="css/style.css?v=206">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -118,10 +118,6 @@
                 </div>
             </section>
 
-            <!-- Rätsel des Tages: erscheint erst, wenn Lichess es geliefert hat. Geladen wird
-                 taktik.js nur, wenn jemand in die Nähe scrollt. Version wie in pages.csv. -->
-            <div class="taktik-tag" data-skripte="js/taktik.js?v=20"></div>
-
             <!-- Events & Training Split Section (Aktuelles) -->
             <section class="section glass-section">
                 <div class="container split-container">
@@ -172,6 +168,10 @@
             </section>
 
 
+            <!-- Rätsel des Tages: erscheint erst, wenn Lichess es geliefert hat. Geladen wird
+                 taktik.js nur, wenn jemand in die Nähe scrollt. Version wie in pages.csv. -->
+            <div class="taktik-tag" data-skripte="js/taktik.js?v=20"></div>
+
             <!-- Auf einen Blick: Liga-Center und Zeitreise. Beide Skripte laden erst, wenn jemand in
                  die Nähe scrollt; ohne sie bleiben die Verweise stehen. Versionen wie in
                  liga-center.html und bestenliste.html. -->
@@ -180,7 +180,7 @@
                     <h2 class="section-title">Auf einen <span class="accent">Blick</span></h2>
                     <div class="start-raster">
                         <div class="glass-card start-liga">
-                            <div class="start-kopf"><h3>Unsere Mannschaften</h3><a href="liga-center.html">Zum Liga-Center →</a></div>
+                            <div class="start-kopf"><h3>So stehen wir in der Liga</h3><a href="liga-center.html">Zum Liga-Center →</a></div>
                             <div class="lc-start"><p class="start-warte">Tabellen, Resultate und nächste Gegner …</p></div>
                         </div>
                         <div class="zr-verweis">
@@ -191,6 +191,28 @@
                     </div>
                 </div>
             </section>
+
+            <!-- Tournaments Section -->
+            <section id="tournaments" class="section glass-section">
+                <div class="container">
+                    <h2 class="section-title">Aktuelle <span class="accent">Turniere</span></h2>
+                    <div id="tournaments-container" class="tournaments-grid">
+                        <!-- Tournaments will be injected here -->
+                    </div>
+                    <div id="tournaments-load-more" style="text-align: center; margin-top: 2.5rem;"></div>
+                </div>
+            </section>
+
+            <!-- Online-Turniere: die laufenden Serien aus data/online-turniere.csv. Das Skript lädt erst
+                 beim Hinscrollen. Version wie in pages.csv. Ohne aktuelle Serie verschwindet der Bereich. -->
+            <section id="online-serien" class="section glass-section" data-skripte="js/online-turniere.js?v=30">
+                <div class="container">
+                    <h2 class="section-title">Online-<span class="accent">Turniere</span></h2>
+                    <div class="ot-start" data-quelle="data/online-turniere.csv"><p class="start-warte">Unsere Turnierserien auf Lichess werden geladen …</p></div>
+                    <div class="ot-start-alle"><a href="index.html?page=online-turniere">Alle Online-Turniere →</a></div>
+                </div>
+            </section>
+
             <script>
                 /* Bereiche mit data-skripte: Skripte erst laden, wenn der Bereich in die Nähe kommt. */
                 (function () {
@@ -205,17 +227,6 @@
                     });
                 })();
             </script>
-
-            <!-- Tournaments Section -->
-            <section id="tournaments" class="section glass-section">
-                <div class="container">
-                    <h2 class="section-title">Aktuelle <span class="accent">Turniere</span></h2>
-                    <div id="tournaments-container" class="tournaments-grid">
-                        <!-- Tournaments will be injected here -->
-                    </div>
-                    <div id="tournaments-load-more" style="text-align: center; margin-top: 2.5rem;"></div>
-                </div>
-            </section>
 
             <!-- Teams Section (Floating Field) (Verein) -->
             <section id="teams" class="section glass-section">

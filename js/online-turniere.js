@@ -105,6 +105,10 @@
     const ANZEIGE_PARTIEN = 250;                     // Arena: so viele Partien je Seite
     const REMIS_STATUS = new Set(['draw', 'stalemate', 'threefoldRepetition', 'fiftyMoves', 'insufficientMaterialClaim']);
     const IGNORIERT = new Set(['aborted', 'noStart', 'created', 'started']);
+    const NIE_BEGONNEN = new Set(['aborted', 'noStart', 'created']);   // angesetzt, aber nicht gespielt
+    const PRUEFEN_BIS = 300;                         // bis zu so vielen Spielern wird jede Teilnahme an den Partien geprueft
+    const LIVE_MS = 15000, RUHIG_MS = 60000, ANMELDUNG_MS = 120000;   // wie oft sich die offene Seite auffrischt
+    const LIVE_BRETTER = 4;                          // Lichess erlaubt 8 gleichzeitige Zugstroeme je Anschluss
     const TEMPO = [{ t: '0.5x', ms: 1350 }, { t: '1x', ms: 750 }, { t: '2x', ms: 360 }];
 
     /* ═══════════════════════════════════════════════════════════════════
@@ -343,7 +347,7 @@
      * NDJSON zeilenweise lesen, waehrend es eintrifft - so laesst sich der
      * Fortschritt zeigen, statt stumm zu warten.
      */
-    async function streamLesen(url, max, beiZahl) {
+    async function streamLesen(url, max, beiZahl, genug) {
         let r;
         try { r = await fetch(url, { headers: { Accept: 'application/x-ndjson' } }); }
         catch (e) { throw new Error('Keine Verbindung zu Lichess.'); }
@@ -363,6 +367,7 @@
                 puffer = teile.pop() || '';
                 teile.forEach(nimm);
                 if (beiZahl) beiZahl(zeilen.length, zeilen);
+                if (genug && genug(zeilen)) { try { await leser.cancel(); } catch (e) { /* egal */ } return { zeilen, gekappt: false, vorzeitig: true }; }
                 if (zeilen.length >= max) { gekappt = true; try { await leser.cancel(); } catch (e) { /* egal */ } break; }
             }
             if (!gekappt) nimm(puffer);
@@ -418,9 +423,14 @@
             spielerZahl: i.nbPlayers || 0,
             partienZahl: i.stats && i.stats.games ? i.stats.games : null,
             status,
-            spieler: null, spielerGeladen: 0,     // Rangliste (laeuft nach)
+            alle: null,                           // Rangliste von Lichess, mit den nur Angemeldeten
+            spieler: null, spielerGeladen: 0,     // Rangliste: nur wer gespielt hat (laeuft nach)
+            ohnePartie: [], dabei: null, roh: null,
             partien: null, partienGeladen: 0, partienGekappt: false, partienLaeuft: null,
             fehler: null,
+            // Gerade erst zu Ende: Lichess rechnet noch nach - dann nichts drei Tage lang merken.
+            frisch: link.typ === 'arena' && i.minutes ? Date.now() < new Date(i.startsAt).getTime() + (i.minutes + 5) * 60000 : false,
+            duelle: (i.duels || []).map(d => ({ id: d.id, namen: (d.p || []).map(p => p.n) })),
             regeln: regelnLesen(i),
             nurTeam: typeof i.teamMember === 'string' ? i.teamMember : '',   // Arena nur fuer ein Team
             weitere: !!link.weitere
@@ -429,7 +439,7 @@
 
     async function ranglisteLaden(t, beiZahl) {
         const gemerkt = t.status === 'fertig' ? cacheLesen('p:' + t.uid) : null;
-        if (gemerkt) { t.spieler = gemerkt; return; }
+        if (gemerkt) { t.alle = gemerkt; werHatGespielt(t); return; }
         const { zeilen } = await streamLesen(API + pfad(t) + t.id + '/results', 100000, (n, roh) => {
             // Schon waehrend des Ladens anzeigbar: Lichess liefert in Rangfolge,
             // die Spitze ist also sofort da.
@@ -437,8 +447,29 @@
             if (beiZahl) beiZahl(n);
         });
         t.spielerTeil = null;
-        t.spieler = zeilen.map(spielerAusErgebnis(t));
-        if (t.status === 'fertig') cacheSchreiben('p:' + t.uid, t.spieler);
+        t.alle = zeilen.map(spielerAusErgebnis(t));
+        werHatGespielt(t);
+        if (t.status === 'fertig' && !t.frisch) cacheSchreiben('p:' + t.uid, t.alle);
+    }
+
+    /**
+     * Wer hat wirklich gespielt? Angemeldet sein genuegt nicht - und auch die Zahlen von
+     * Lichess genuegen nicht: Wer gepaart wird und nicht erscheint, bekommt trotzdem eine
+     * Leistungszahl, im Schweizer System sogar einen Punkt fuer ein Freilos. Sicher ist nur
+     * die Partienliste: mindestens eine Partie, die auch begonnen wurde.
+     * Solange die Partien fehlen (oder bei Riesenturnieren), gilt die Naeherung.
+     * Die Plaetze werden ohne die Abwesenden gezaehlt.
+     */
+    const mitgespielt = p => !!(p.gespielt || p.leistung || p.punkte > 0);
+    function werHatGespielt(t) {
+        if (!t.alle) return;
+        const sicher = !!(t.dabei && t.dabei.size && !t.partienGekappt);
+        const spieler = [], ohne = [];
+        t.alle.forEach(p => {
+            const ja = (t.dabei && t.dabei.has(p.key)) || (sicher ? t.status === 'laeuft' && p.punkte > 0 : mitgespielt(p));
+            if (ja) spieler.push(Object.assign({}, p, { rang: spieler.length + 1, gespielt: true })); else ohne.push(p);
+        });
+        t.spieler = spieler; t.ohnePartie = ohne; t.geprueft = sicher;
     }
 
     /** Wer hat sich fuer ein GEPLANTES Turnier schon angemeldet? (Lichess liefert sie
@@ -501,12 +532,23 @@
             else {
                 const r = await streamLesen(API + pfad(t) + t.id + '/games?moves=true&opening=true&clocks=false&evals=false',
                     MAX_PARTIEN, (n, roh) => { t.partienGeladen = n; t.partienTeilRoh = roh; if (beiZahl) beiZahl(n); });
-                // Nur das Noetige merken - die Rohdaten sind sonst viermal so gross.
-                roh = r.zeilen.map(g => ({ id: g.id, createdAt: g.createdAt, status: g.status, winner: g.winner, moves: g.moves, initialFen: g.initialFen, opening: g.opening && { eco: g.opening.eco, name: g.opening.name },
-                    players: { white: g.players && g.players.white, black: g.players && g.players.black } }));
+                roh = r.zeilen.map(rohKurz);
                 gekappt = r.gekappt;
-                if (t.status === 'fertig') cacheSchreiben('g:' + t.uid, { roh, gekappt });
+                if (t.status === 'fertig' && !t.frisch) cacheSchreiben('g:' + t.uid, { roh, gekappt });
             }
+            return partienSetzen(t, roh, gekappt);
+        })().catch(e => { t.partienLaeuft = null; throw e; });
+        return t.partienLaeuft;
+    }
+    // Nur das Noetige merken - die Rohdaten sind sonst viermal so gross.
+    const rohKurz = g => ({ id: g.id, createdAt: g.createdAt, status: g.status, winner: g.winner, moves: g.moves, initialFen: g.initialFen, opening: g.opening && { eco: g.opening.eco, name: g.opening.name },
+        players: { white: g.players && g.players.white, black: g.players && g.players.black } });
+
+    /** Rohdaten uebernehmen: Partienliste, Runden und wer mitgespielt hat. */
+    function partienSetzen(t, roh, gekappt) {
+            t.roh = new Map(roh.map(g => [g.id, g]));
+            t.dabei = new Set();
+            roh.forEach(g => { if (!NIE_BEGONNEN.has(g.status)) ['white', 'black'].forEach(f => { const u = g.players && g.players[f] && g.players[f].user; if (u) t.dabei.add(schluessel(u.name || u.id)); }); });
             const partien = roh.map(g => partieNormalisieren(g, t)).filter(Boolean);
             if (t.typ === 'swiss') {
                 /* Lichess nennt die Swiss-Runde nicht. Alle Partien einer Runde werden
@@ -521,10 +563,40 @@
             t.partienTeilRoh = null;
             t.partien = partien;
             t.partienGekappt = gekappt;
+            werHatGespielt(t);
             return partien;
-        })().catch(e => { t.partienLaeuft = null; throw e; });
-        return t.partienLaeuft;
     }
+
+    /** Laufendes Turnier: nur das Neue holen. Eine Arena liefert die neuesten Partien zuerst -
+        sobald alle zuletzt offenen und eine laengst bekannte gelesen sind, ist Schluss. */
+    async function partienNachladen(t) {
+        if (!t.partien) return partienLaden(t);
+        const offen = new Set(Array.from(t.roh.values()).filter(g => g.status === 'started' || g.status === 'created').map(g => g.id)), alt = t.roh;
+        const genug = t.typ !== 'arena' ? null : zeilen => {
+            const da = new Set(zeilen.map(g => g.id));
+            return Array.from(offen).every(id => da.has(id)) && zeilen.some(g => alt.has(g.id) && !offen.has(g.id));
+        };
+        const r = await streamLesen(API + pfad(t) + t.id + '/games?moves=true&opening=true&clocks=false&evals=false', MAX_PARTIEN, null, genug);
+        const neu = new Map(r.vorzeitig ? alt : []);
+        r.zeilen.forEach(g => neu.set(g.id, rohKurz(g)));
+        return partienSetzen(t, Array.from(neu.values()), r.gekappt);
+    }
+
+    /** Stand eines Turniers neu holen. "mitPartien": auch die Partien (wenn es gerade offen ist). */
+    async function turnierAuffrischen(t, mitPartien) {
+        const n = await infoLaden(t);
+        const vorher = t.status;
+        ['name', 'start', 'dauer', 'minuten', 'runden', 'bedenkzeit', 'spielerZahl', 'partienZahl', 'status', 'duelle', 'regeln', 'nurTeam', 'frisch'].forEach(k => { t[k] = n[k]; });
+        if (vorher !== 'fertig' && t.status === 'fertig') { t.frisch = true; t.nachlauf = 2; }
+        else if (t.nachlauf) { t.nachlauf--; t.frisch = true; }
+        if (t.status === 'geplant') return;
+        t.angemeldet = null; t.fehler = null;
+        await ranglisteLaden(t);
+        if (t.partienLaeuft && !t.partien) await t.partienLaeuft.catch(() => {});
+        else if (mitPartien || t.partien) await partienNachladen(t);
+    }
+    /** Kurzfassung des Stands - nur wenn sie sich aendert, wird neu gezeichnet. */
+    const standBild = t => JSON.stringify([t.status, t.name, t.spielerZahl, (t.alle || []).map(p => [p.key, p.punkte, p.leistung]), t.partien ? t.partien.length : t.partienZahl, (t.angemeldet || []).map(p => p.name), t.spieler ? t.spieler.length : null]);
 
     /* ═══════════════════════════════════════════════════════════════════
        AUSWERTUNG
@@ -579,7 +651,7 @@
      *   modus "punkte": die im Turnier erzielten Punkte
      * Streichresultate: Es zaehlen die besten (Anzahl - streich) Turniere;
      * ein verpasstes Turnier zaehlt als 0 und ist damit zuerst gestrichen.
-     * Wer sich anmeldet und keine Partie spielt, bekommt nichts.
+     * Wer sich anmeldet und keine Partie spielt, bekommt nichts (siehe werHatGespielt).
      */
     function gesamtwertung(turniere, cfg, modus, streich) {
         const liste = turniere.filter(t => t.status === 'fertig' && t.spieler && !t.weitere);
@@ -587,7 +659,7 @@
         const map = new Map();
         liste.forEach((t, ti) => {
             t.spieler.forEach(p => {
-                if (!(p.leistung || p.punkte > 0)) return;
+                if (!mitgespielt(p)) return;
                 if (!map.has(p.key)) map.set(p.key, { name: p.name, key: p.key, titel: p.titel, rating: p.rating, zellen: Array(liste.length).fill(null) });
                 const e = map.get(p.key);
                 if (p.titel) e.titel = p.titel;
@@ -1179,6 +1251,149 @@
         return (g._mini = '<svg class="ot-mini" viewBox="0 0 360 360" aria-hidden="true">' + felder + figuren + '</svg>');
     }
 
+    /** Brett aus einer FEN (Live-Partien), letzter Zug hervorgehoben. */
+    function fenBrett(fen, zug) {
+        const reihen = String(fen || '').split(' ')[0].split('/'), von = (zug || '').slice(0, 2), nach = (zug || '').slice(2, 4);
+        let felder = '', figuren = '';
+        for (let r = 0; r < 8; r++) {
+            const reihe = String(reihen[r] || '8').replace(/\d/g, n => ' '.repeat(+n));
+            for (let c = 0; c < 8; c++) {
+                const x = c * 45, y = r * 45, sq = 'abcdefgh'[c] + (8 - r), p = reihe[c];
+                felder += '<rect class="' + ((r + c) % 2 ? 'dunkel' : 'hell') + '" x="' + x + '" y="' + y + '" width="45" height="45"/>' + (sq === von || sq === nach ? '<rect class="letzter" x="' + x + '" y="' + y + '" width="45" height="45"/>' : '');
+                if (p && FIG[p]) figuren += '<g transform="translate(' + x + ',' + y + ')">' + FIG[p] + '</g>';
+            }
+        }
+        return '<svg class="ot-mini" viewBox="0 0 360 360" aria-hidden="true">' + felder + figuren + '</svg>';
+    }
+
+    /**
+     * Live-Bretter eines laufenden Turniers. Lichess schickt jeden Zug von selbst
+     * (/api/stream/game), um drei Halbzuege verzoegert, damit niemand vorsagen kann.
+     *   zeigen(t, wahl) - passende Bretter oeffnen oder schliessen; t = null: alles zu
+     */
+    function LiveTafel(ziel, beiEnde) {
+        const bretter = new Map();
+        let turnier = null, gesperrtBis = 0, wahl = '', stand = 0, zuletzt = '';
+        const kannStrom = typeof TextDecoder !== 'undefined' && typeof AbortController !== 'undefined';
+        const uhr = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+
+        function laufende() {
+            const rang = new Map((turnier.spieler || []).map(p => [p.key, p.rang])), da = new Map();
+            (turnier.roh ? Array.from(turnier.roh.values()) : []).filter(g => g.status === 'started').forEach(g => {
+                const n = f => { const u = g.players[f] && g.players[f].user; return u ? u.name || u.id : '?'; };
+                da.set(g.id, { id: g.id, namen: [n('white'), n('black')] });
+            });
+            (turnier.duelle || []).forEach(d => { if (!da.has(d.id) && !(turnier.roh && turnier.roh.has(d.id))) da.set(d.id, d); });
+            const wert = g => g.namen.reduce((s, n) => s + (rang.get(schluessel(n)) || 999), 0);
+            return Array.from(da.values()).filter(g => !(bretter.get(g.id) || {}).fertig).sort((a, b) => wert(a) - wert(b));
+        }
+
+        function zu(id) { const b = bretter.get(id); if (!b) return; clearTimeout(b.weg); if (b.abbruch) b.abbruch.abort(); if (b.el) b.el.remove(); bretter.delete(id); }
+
+        function auf(g) {
+            const a = document.createElement('a');
+            a.className = 'ot-lb'; a.href = 'https://lichess.org/' + encodeURIComponent(g.id); a.target = '_blank'; a.rel = 'noopener';
+            const zeile = f => '<span class="ot-lb-zeile" data-f="' + f + '"><b></b><small></small><i></i></span>';
+            a.innerHTML = zeile('black') + '<span class="ot-lb-brett"></span>' + zeile('white');
+            const b = { id: g.id, el: a, abbruch: new AbortController(), farben: null, fertig: false };
+            bretter.set(g.id, b);
+            namen(b, g.namen);
+            brett(b, { fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w' });
+            folgen(b);
+            return b;
+        }
+        function namen(b, [w, s], daten) {
+            const setze = (f, name, d) => {
+                const z = b.el.querySelector('[data-f="' + f + '"]'), p = (turnier && turnier.spieler || []).find(x => x.key === schluessel(name));
+                z.querySelector('b').innerHTML = titelTag(d && d.user && d.user.title) + esc(name);
+                z.querySelector('small').textContent = [p ? p.rang + '.' : '', d && d.rating || ''].filter(Boolean).join(' · ');
+            };
+            setze('white', w, daten && daten.white); setze('black', s, daten && daten.black);
+            b.el.setAttribute('aria-label', w + ' gegen ' + s + ' auf Lichess öffnen');
+        }
+        function brett(b, m) {
+            b.el.querySelector('.ot-lb-brett').innerHTML = fenBrett(m.fen, m.lm) + (b.ergebnis ? '<em>' + b.ergebnis + '</em>' : '');
+            const zug = String(m.fen).split(' ')[1] === 'b' ? 'black' : 'white';
+            ['white', 'black'].forEach(f => {
+                const z = b.el.querySelector('[data-f="' + f + '"]');
+                z.classList.toggle('amzug', !b.fertig && f === zug);
+                z.querySelector('i').textContent = uhr(f === 'white' ? m.wc : m.bc);
+            });
+            b.stand = m;
+        }
+        async function folgen(b) {
+            let bild = null, neu = null;
+            const malen = () => { bild = null; if (neu && bretter.get(b.id) === b) { brett(b, neu); neu = null; } };
+            const nimm = m => {
+                if (m.players) {
+                    const n = f => { const u = m.players[f] && m.players[f].user; return u ? u.name || u.id : '?'; };
+                    namen(b, [n('white'), n('black')], m.players);
+                    const st = m.status && (m.status.name || m.status);
+                    if (st && !NIE_BEGONNEN.has(st) && st !== 'started') { b.fertig = true; b.ergebnis = m.winner === 'white' ? '1 – 0' : m.winner === 'black' ? '0 – 1' : '½ – ½'; }
+                    else if (NIE_BEGONNEN.has(st) && st !== 'created') b.fertig = true;
+                }
+                // Am Anfang kommen alle bisherigen Zuege auf einmal: nur den letzten malen.
+                if (m.fen) { neu = m; if (!bild) bild = setTimeout(malen, 120); }
+            };
+            try {
+                const r = await fetch(API + '/stream/game/' + b.id, { headers: { Accept: 'application/x-ndjson' }, signal: b.abbruch.signal });
+                if (r.status === 429) { gesperrtBis = Date.now() + 60000; zu(b.id); kopf(); return; }
+                if (!r.ok || !r.body || !r.body.getReader) throw new Error('kein Strom');
+                const leser = r.body.getReader(), dec = new TextDecoder('utf-8');
+                let puffer = '';
+                for (;;) {
+                    const { value, done } = await leser.read();
+                    if (done) break;
+                    puffer += dec.decode(value, { stream: true });
+                    const teile = puffer.split('\n'); puffer = teile.pop() || '';
+                    teile.forEach(z => { if (z.trim()) try { nimm(JSON.parse(z)); } catch (e) { /* kaputte Zeile */ } });
+                }
+                if (puffer.trim()) try { nimm(JSON.parse(puffer)); } catch (e) { /* kaputte Zeile */ }
+            } catch (e) { if (b.abbruch.signal.aborted) return; }
+            clearTimeout(bild); malen();
+            if (bretter.get(b.id) !== b) return;
+            // Zu Ende: Ergebnis ein paar Sekunden stehen lassen, dann macht das Brett Platz.
+            // (Ohne Ergebnis ist die Verbindung abgerissen - dann beim naechsten Abgleich neu.)
+            const echt = b.fertig; b.fertig = true;
+            if (b.stand) brett(b, b.stand);
+            b.el.classList.add('fertig');
+            b.weg = setTimeout(() => { zu(b.id); if (turnier) zeigen(turnier, wahl); }, echt ? 9000 : 1500);
+            if (echt) beiEnde();
+        }
+
+        function kopf(liste) {
+            if (!turnier) return;
+            liste = liste || laufende();
+            const mehr = liste.filter(g => !bretter.has(g.id)), gesperrt = Date.now() < gesperrtBis;
+            const html = '<div class="ot-lb-titel"><h3 class="ot-mittel"><span class="ot-live-punkt" aria-hidden="true"></span> Live</h3><small>Stand ' + new Date(stand || Date.now()).toLocaleTimeString('de-CH') + ' · aktualisiert sich von selbst</small></div>';
+            const fuss = gesperrt ? '<p class="ot-leise">Lichess lässt von diesem Anschluss gerade keine weiteren Live-Bretter zu. Es wird gleich nochmals versucht.</p>'
+                : !kannStrom ? '' : !liste.length && !bretter.size ? '<p class="ot-leise">Gerade läuft keine Partie. Sobald neu gepaart wird, erscheinen hier die Bretter.</p>'
+                    : (mehr.length ? '<p class="ot-lb-mehr"><small>Weitere laufende Partien:</small> ' + mehr.slice(0, 12).map(g => '<button type="button" class="ot-pille" data-ot-live="' + esc(g.id) + '">' + esc(g.namen.join(' – ')) + '</button>').join('') + '</p>' : '')
+                        + '<p class="ot-leise ot-lb-hinweis">Die Züge erscheinen mit kleiner Verzögerung (drei Halbzüge, Vorgabe von Lichess gegen Vorsagen).</p>';
+            if (html + fuss === zuletzt) return;
+            zuletzt = html + fuss;
+            ziel.querySelector('.ot-lb-oben').innerHTML = html; ziel.querySelector('.ot-lb-unten').innerHTML = fuss;
+        }
+
+        function zeigen(t, welche) {
+            if (turnier && (!t || t !== turnier)) { Array.from(bretter.keys()).forEach(zu); ziel.innerHTML = ''; zuletzt = ''; }
+            turnier = t; wahl = welche || '';
+            if (!t) return;
+            if (!ziel.firstChild) ziel.innerHTML = '<section class="ot-karte ot-lb-karte" aria-label="Laufende Partien"><div class="ot-lb-oben"></div><div class="ot-lb-reihe"></div><div class="ot-lb-unten"></div></section>';
+            const liste = laufende(), reihe = ziel.querySelector('.ot-lb-reihe');
+            if (kannStrom && Date.now() >= gesperrtBis) {
+                if (wahl && !bretter.has(wahl) && liste.some(g => g.id === wahl)) {
+                    // Gewaehlte Partie nach vorne; ist alles belegt, weicht das letzte Brett.
+                    if (bretter.size >= LIVE_BRETTER) zu(Array.from(bretter.keys()).pop());
+                    reihe.insertBefore(auf(liste.find(g => g.id === wahl)).el, reihe.firstChild);
+                }
+                liste.forEach(g => { if (bretter.size < LIVE_BRETTER && !bretter.has(g.id)) reihe.appendChild(auf(g).el); });
+            }
+            kopf(liste);
+        }
+        return { zeigen, gestempelt: () => { stand = Date.now(); }, offen: () => Array.from(bretter.keys()) };
+    }
+
     function hoehepunktKarten(liste) {
         return '<div class="ot-kpis ot-hoehen">' + liste.map(h => '<button type="button" class="ot-kpi klickbar ot-hoehe' + (h.g ? ' mit-brett' : '') + '" '
             + (h.g ? 'data-ot-brett="' + esc(h.g.id) + '"' : h.key ? 'data-ot-spieler="' + esc(h.key) + '"' : 'data-ot-suche="' + esc(h.suche) + '"') + '>'
@@ -1189,7 +1404,7 @@
     /** Podest. "seit" = Millisekunden seit dem ersten Zeigen: Wird waehrend der Bewegung neu
         gezeichnet (die Partien treffen ein), laeuft sie an derselben Stelle weiter. */
     function podestHtml(t, seit) {
-        const drei = t.spieler.filter(p => p.leistung || p.punkte > 0).slice(0, 3);
+        const drei = t.spieler.filter(mitgespielt).slice(0, 3);
         if (!drei.length) return '';
         const lebt = seit < PODEST_MS && !ruhig();
         const stufe = i => { const p = drei[i]; return p ? '<button type="button" class="ot-stufe p' + (i + 1) + '" data-ot-spieler="' + esc(p.key) + '"><span class="ot-stufe-wer"><i aria-hidden="true">' + medaille(i + 1) + '</i><b>' + titelTag(p.titel) + esc(p.name) + '</b><small>' + pkt(p.punkte) + (p.punkte === 1 ? ' Punkt' : ' Punkte') + '</small></span><span class="ot-stufe-block"><em>' + p.rang + '</em></span></button>' : ''; };
@@ -1208,7 +1423,7 @@
         schreib('SIEGEREHRUNG', m, 92, '700 30px ' + SANS, gold);
         schreib(t.name, m, 168, passend(t.name, B - 140, 66, SERIF), K.text);
         schreib(datumText(t.start, false) + ' · ' + artText(t), m, 222, '400 30px ' + SANS, K.textLeise);
-        const drei = t.spieler.filter(p => p.leistung || p.punkte > 0).slice(0, 3), boden = 800, br = 300;
+        const drei = t.spieler.filter(mitgespielt).slice(0, 3), boden = 800, br = 300;
         [[1, m - 310, 250, '#b8c1cc'], [0, m, 340, '#d4af37'], [2, m + 310, 180, '#b9784a']].forEach(([i, x, h, f]) => {
             const p = drei[i]; if (!p) return;
             const g = c.createLinearGradient(0, boden - h, 0, boden); g.addColorStop(0, f); g.addColorStop(1, f + '55');
@@ -1274,7 +1489,8 @@
        COUNTDOWN / LIVE
        ═══════════════════════════════════════════════════════════════════ */
 
-    function zeichneVorschau(ziel, turniere, zeigeOhne) {
+    function zeichneVorschau(ziel, turniere, zeigeOhne, einzel) {
+        const alt = ziel.querySelector('.ot-countdown'); if (alt) clearInterval(alt._uhr);
         // Wer sich anmeldet, soll vorher wissen, ob es um Punkte fuer die Gesamtwertung geht.
         const ohne = t => zeigeOhne && t.weitere ? ' <small class="ot-leise">· ohne Gesamtwertung</small>' : '';
         const laufend = turniere.filter(t => t.status === 'laeuft');
@@ -1282,7 +1498,8 @@
         let html = laufend.map(t => '<div class="glass-card ot-live"><span class="ot-live-punkt" aria-hidden="true"></span>'
             + '<span class="ot-live-text"><b>Läuft gerade:</b> ' + esc(t.name) + ohne(t) + '</span>'
             + (t.team ? '<a class="ot-live-team" href="' + esc(t.team) + '" target="_blank" rel="noopener" title="Mitspielen können nur Mitglieder des Lichess-Teams">👥 Team beitreten ↗</a>' : '')
-            + '<a class="btn btn-primary ot-live-knopf" href="' + esc(t.url) + '" target="_blank" rel="noopener">Live verfolgen ↗</a></div>').join('');
+            + (einzel ? '' : '<button type="button" class="btn btn-primary ot-live-knopf" data-ot-wahl="' + esc(t.uid) + '">Hier live verfolgen</button>')
+            + '<a class="' + (einzel ? 'btn btn-primary ot-live-knopf' : 'ot-live-team ot-live-lichess') + '" href="' + esc(t.url) + '" target="_blank" rel="noopener">Auf Lichess mitspielen ↗</a></div>').join('');
         const n = geplant[0];
         if (n) {
             html += '<div class="glass-card ot-countdown" data-ot-start="' + esc(n.start) + '">'
@@ -1368,11 +1585,75 @@
              im Turnier: "← Alle Turniere" und Rangliste · Kreuztabelle · Partien
              die Ansicht selbst */
         block.innerHTML = '<div class="ot-held"></div><div class="ot-vorschau"></div>'
-            + '<nav class="ot-reiter-leiste ot-navi" aria-label="Bereiche"></nav><div class="ot-unternavi"></div>'
+            + '<nav class="ot-reiter-leiste ot-navi" aria-label="Bereiche"></nav><div class="ot-unternavi"></div><div class="ot-live-tafel"></div>'
             + '<div class="ot-ansicht"><p class="ot-leer">Turniere werden geladen …</p></div>';
         block.classList.add('ot-bereit');
         const el = { held: block.querySelector('.ot-held'), vorschau: block.querySelector('.ot-vorschau'), navi: block.querySelector('.ot-navi'),
             unter: block.querySelector('.ot-unternavi'), ansicht: block.querySelector('.ot-ansicht') };
+
+        /* ── Von selbst aktuell ──────────────────────────────────────── */
+        /* Solange die Seite offen und sichtbar ist, holt sie sich den Stand selbst:
+           offenes laufendes Turnier alle 15 s, sonstige laufende jede Minute, geplante
+           alle 2 Minuten (Anmeldungen) und genau zum Start. Ist nichts los, ruht alles. */
+        const tafel = LiveTafel(block.querySelector('.ot-live-tafel'), () => bald(4000));
+        let taktUhr = null, taktAn = false, holt = false, zuletztGeholt = 0, strafe = 0, offenNeu = false, fehlerKarten = '';
+        const imBlick = () => block.isConnected && !document.hidden;
+        const tafelNeu = () => { const t = aktivesTurnier(); tafel.zeigen(t && t.status === 'laeuft' && aktiv() && imBlick() ? t : null, z.liveWahl); };
+        /** Wann ist dieses Turnier das naechste Mal dran? (Zeitpunkt in ms, Infinity = nie) */
+        function wann(t) {
+            const seit = t.geholt || zuletztGeholt, start = new Date(t.start).getTime();
+            if (t.fehlschlaege >= 5) return Infinity;                  // z. B. Turnier geloescht; Rueckkehr zur Seite versucht es neu
+            if (t.status === 'laeuft' || t.nachlauf) return seit + (aktiv() && aktivesTurnier() === t ? LIVE_MS : RUHIG_MS);
+            if (t.status !== 'geplant' || !(start > Date.now() - 7200000)) return Infinity;
+            const naechstes = z.turniere.every(x => x.status !== 'geplant' || new Date(x.start).getTime() >= start);
+            return Math.min(Math.max(start + 3000, seit + LIVE_MS), aktiv() && naechstes ? seit + ANMELDUNG_MS : Infinity);
+        }
+        function planen() {
+            clearTimeout(taktUhr);
+            if (!taktAn || holt || !imBlick()) return;
+            const jetzt = Date.now(), in_ = Math.min(...z.turniere.map(wann), Infinity) - jetzt;
+            // Laengere Wartezeiten in Stuecken (Zeitgeber koennen hoechstens 24 Tage).
+            if (isFinite(in_)) taktUhr = setTimeout(takt, Math.min(600000, Math.max(in_, strafe - jetzt, 250)));
+        }
+        function bald(ms) { const t = aktivesTurnier(); if (t) t.geholt = Math.min(t.geholt || 0, Date.now() - LIVE_MS + ms); planen(); }
+        async function takt() {
+            if (holt || !imBlick()) return;
+            holt = true;
+            let anders = false, wechsel = false;
+            for (const t of z.turniere.filter(x => wann(x) <= Date.now() + 500)) {
+                const vorher = standBild(t), status = t.status, offen = aktiv() && aktivesTurnier() === t;
+                t.geholt = Date.now();
+                try {
+                    await turnierAuffrischen(t, offen);
+                    if (t.status === 'geplant' && t.angemeldet) await angemeldeteLaden(t);
+                    if (offen) tafel.gestempelt();
+                    strafe = 0; t.fehlschlaege = 0;
+                } catch (e) { t.fehlschlaege = (t.fehlschlaege || 0) + 1; strafe = Date.now() + (/Pause/.test(e.message) ? 90000 : 30000); if (/Pause/.test(e.message)) break; }
+                if (status !== t.status) wechsel = true;
+                if (standBild(t) !== vorher) anders = true;
+            }
+            holt = false;
+            if (!block.isConnected) return;
+            if (wechsel) vorschauNeu();
+            if (anders || offenNeu) zeichneSchonend(); else tafelNeu();
+            if (hub && (anders || wechsel)) hub.melden();
+            planen();
+        }
+        function vorschauNeu() {
+            zeichneVorschau(el.vorschau, z.turniere, !einzel && cfg.wertung, einzel);
+            el.vorschau.insertAdjacentHTML('beforeend', fehlerKarten);
+        }
+        /** Neu zeichnen, ohne jemanden zu stoeren: Blaettern und Tippen bleiben, wo sie sind;
+            ist gerade eine Auswahlliste offen, wird bis zum naechsten Mal gewartet. */
+        function zeichneSchonend() {
+            const a = document.activeElement;
+            offenNeu = !!(a && a.tagName === 'SELECT' && el.ansicht.contains(a));
+            if (offenNeu) { zeichneSchalter(); tafelNeu(); return; }
+            const roll = Array.from(el.ansicht.querySelectorAll('.ot-kreuz-scroll, .ot-tabelle-wrap')).map(x => [x.scrollLeft, x.scrollTop]);
+            zeichneMitFokus(true);
+            el.ansicht.querySelectorAll('.ot-kreuz-scroll, .ot-tabelle-wrap').forEach((x, i) => { if (roll[i]) { x.scrollLeft = roll[i][0]; x.scrollTop = roll[i][1]; } });
+        }
+        document.addEventListener('visibilitychange', () => { if (!block.isConnected || !bereit) return; if (!document.hidden) z.turniere.forEach(t => { t.fehlschlaege = 0; }); tafelNeu(); planen(); });
 
         /* ── Adresse und Serien-Uebersicht ───────────────────────────── */
         let bereit = false, ersterStand = true, wunsch = null;
@@ -1393,6 +1674,8 @@
             anwenden: p => anwenden(p),
             melde: m => melde(m),
             binden: () => binden(),
+            sichtbar: () => { if (bereit) { tafelNeu(); planen(); } },
+            _takt: { takt, planen, tafel },
             hatTurnier: tid => links.some(l => l.id === tid)
         };
 
@@ -1431,11 +1714,11 @@
             if (seit > 700) los();
             else liveWartet = setTimeout(los, 700 - seit);
         }
-        function zeichneMitFokus() {
+        function zeichneMitFokus(leise) {
             const a = document.activeElement;
             const k = a && block.contains(a) && a.dataset ? a.dataset.otFeld : null;
             const pos = k && a.selectionStart;
-            zeichne();
+            if (leise) zeichneJetzt(); else zeichne();   // leise: Adresse nicht anfassen
             if (k) {
                 const neu = block.querySelector('[data-ot-feld="' + k + '"]');
                 if (neu) { neu.focus(); try { neu.setSelectionRange(pos, pos); } catch (e) { /* select */ } }
@@ -1521,7 +1804,7 @@
         // Nur wer wirklich gespielt hat - Angemeldete ohne Partie zaehlen nicht als Teilnehmer.
         /** Wird noch eine Rangliste geladen? (Geplante Turniere haben keine - dort gibt es nichts zu warten.) */
         function laedtNoch() { return serie().some(t => t.status !== 'geplant' && !t.spieler); }
-        function alleSpielerKeys() { const n = new Set(); serie().filter(t => t.status !== 'geplant').forEach(t => (t.spieler || t.spielerTeil || []).forEach(p => { if (p.leistung || p.punkte > 0) n.add(p.key); })); return n; }
+        function alleSpielerKeys() { const n = new Set(); serie().filter(t => t.status !== 'geplant').forEach(t => (t.spieler || t.spielerTeil || []).forEach(p => { if (mitgespielt(p)) n.add(p.key); })); return n; }
 
         function zeichneHeld() {
             // Einzelnes Turnier: kein Zahlenkopf - aber Name und Beschreibung der Serie, wenn es welche gibt.
@@ -1578,7 +1861,8 @@
         const zeichneSchalter = () => { zeichneHeld(); zeichneNavi(); };
 
         function zeichne() { zeichneJetzt(); melde(); }
-        function zeichneJetzt() {
+        function zeichneJetzt() { ansichtNeu(); tafelNeu(); }
+        function ansichtNeu() {
             zeichneHeld();
             zeichneNavi();
             if (z.bereich === 'gesamt' && !cfg.wertung) z.bereich = 'turniere';
@@ -1662,7 +1946,7 @@
             const gw = new Map(gesamtwertung(z.turniere, cfg, z.gpModus, z.gpStreich).zeilen.map(r => [r.key, r]));
             const map = new Map();
             serie().filter(t => t.spieler && t.status !== 'geplant').forEach(t => t.spieler.forEach(p => {
-                if (!(p.leistung || p.punkte > 0)) return;
+                if (!mitgespielt(p)) return;
                 if (!map.has(p.key)) map.set(p.key, { key: p.key, name: p.name, titel: p.titel, rating: p.rating, teil: 0, bester: Infinity, siege: 0, podest: 0, punkte: 0, liste: [] });
                 const e = map.get(p.key);
                 e.teil++; e.bester = Math.min(e.bester, p.rang); e.punkte += p.punkte;
@@ -1809,7 +2093,15 @@
                         + '<td class="r">' + (t.typ === 'swiss' ? (p.feinwertung != null ? dez(p.feinwertung) : '–') + ' <small>/ ' + (p.leistung || '–') + '</small>' : (p.leistung || '–')) + '</td>'
                         + '<td class="r">' + (s ? (schnitt(s.gegner) || '–') : '…') + '</td></tr>';
                 }).join('') || '<tr><td colspan="8" class="ot-leer">Keine Spieler gefunden.</td></tr>')
-                + '</tbody></table></div></div>';
+                + '</tbody></table></div>' + ohnePartieHtml(t) + '</div>';
+        }
+        /** Angemeldete ohne eine einzige gespielte Partie: genannt, aber ohne Platz und Punkte. */
+        function ohnePartieHtml(t) {
+            const o = t.spieler ? t.ohnePartie : [];
+            if (!o.length) return '';
+            return '<p class="ot-ohne-partie">' + (t.status === 'laeuft' ? 'Angemeldet, noch ohne Partie: ' : 'Angemeldet, aber nicht gespielt: ')
+                + (o.length > 20 ? o.length + ' Personen' : o.map(p => esc(p.name)).join(', ')) + '.'
+                + (t.status === 'laeuft' ? '' : ' Ohne Platz' + (cfg.wertung && !istWeitere(t) ? ' und ohne Punkte in der Gesamtwertung.' : '.')) + '</p>';
         }
 
         /* ── Kreuztabelle ────────────────────────────────────────────── */
@@ -1974,6 +2266,7 @@
                 + schluessel
                 + (gestrichenZahl ? '<span class="ot-info"><b>' + gestrichenZahl + '</b> Streichresultat' + (gestrichenZahl > 1 ? 'e' : '') + '</span>' : '')
                 + '</div>';
+            if (!fehlt.length && z.pruefend) h += '<p class="ot-ohne-partie">Es wird noch geprüft, wer wirklich gespielt hat …</p>';
             if (fehlt.length) h += '<div class="ot-polster">' + fehlt.map(t => fortschrittHTML(t, 'spieler')).join('') + '</div>';
             h += '<div class="ot-tabelle-wrap"><table class="ot-daten"><thead><tr><th>Rang</th><th>Spieler</th><th class="r">Teiln.</th>'
                 + turniere.map(t => '<th class="r" title="' + esc('#' + t.nr + ' ' + t.name + ' · ' + datumText(t.start)) + '">#' + t.nr + '<br><small>' + kurzDatum(t.start) + '</small></th>').join('')
@@ -2079,11 +2372,14 @@
             if (fok) { z.gpFokus = fok.dataset.otFokus; zeichne(); return; }
             const ber = x.closest('[data-ot-bereich]');
             if (ber) { z.bereich = ber.dataset.otBereich; zeichne(); return; }
+            const lw = x.closest('[data-ot-live]');
+            if (lw) { z.liveWahl = lw.dataset.otLive; tafelNeu(); return; }
             const wahl = x.closest('[data-ot-wahl]');
             if (wahl) {
                 z.bereich = 'turnier'; z.aktiv = wahl.dataset.otWahl; z.tab = 'rangliste';
                 z.f = { a: '', b: '', erg: 'alle', upset: 'alle', suche: '' }; z.arenaSeite = 1;
                 zeichne();
+                bald(0);
                 if (el.navi.scrollIntoView) el.navi.scrollIntoView({ block: 'start', behavior: 'smooth' });
                 return;
             }
@@ -2159,7 +2455,9 @@
                So lassen sich auch gleich heissende Turniere auseinanderhalten -
                etwa zwei "Stuendliche Bullet-Arenen". */
             serie().slice().sort((a, b) => new Date(a.start) - new Date(b.start)).forEach((t, i) => { t.nr = i + 1; });
-            zeichneVorschau(el.vorschau, z.turniere, !einzel && cfg.wertung);
+            fehlerKarten = fehler.map(f => '<div class="glass-card ot-fehler">Turnier ' + esc(f.l.id) + ': ' + esc(f.fehler) + '</div>').join('');
+            zuletztGeholt = Date.now();
+            vorschauNeu();
             const ts = sichtbar();
             // Mit einem beendeten Turnier gibt es schon eine Gesamtwertung.
             if (einzel) { z.bereich = 'turnier'; z.aktiv = z.turniere[0] ? z.turniere[0].uid : null; }
@@ -2167,14 +2465,13 @@
             bereit = true;
             if (wunsch) { const w = wunsch; wunsch = null; anwenden(w); } else zeichne();
             if (hub) hub.melden();
-            if (fehler.length) el.vorschau.insertAdjacentHTML('beforeend', fehler.map(f => '<div class="glass-card ot-fehler">Turnier ' + esc(f.l.id) + ': ' + esc(f.fehler) + '</div>').join(''));
 
             // Ranglisten: zuerst die gerade sichtbare, dann der Rest.
             const reihenfolge = ts.slice().sort((a, b) => (b.uid === z.aktiv) - (a.uid === z.aktiv));
             for (const t of reihenfolge) {
                 try {
                     await ranglisteLaden(t, n => { t.spielerGeladen = n; fortschritt(); });
-                } catch (e) { t.fehler = e.message; t.spieler = []; }
+                } catch (e) { t.fehler = e.message; t.spieler = []; t.geholt = 0; }
                 if (z.bereich !== 'turnier' || z.aktiv === t.uid) zeichneMitFokus(); else zeichneSchalter();
                 if (hub) hub.melden();
             }
@@ -2183,6 +2480,19 @@
             const offen = aktivesTurnier();
             if (offen && offen.status === 'geplant') angemeldeteAuffrischen(offen);
             if (z.bereich === 'spieler') zeichneMitFokus();
+            taktAn = true; tafelNeu(); planen();
+            /* Serienpunkte nur fuer Leute, die gespielt haben: das zeigen allein die Partien.
+               Abgeschlossene Turniere werden drei Tage gemerkt, danach geht das ohne Abruf. */
+            const pruefen = cfg.wertung && !einzel ? gewertete().filter(t => t.spieler && t.spieler.length && !t.partien && t.spielerZahl <= PRUEFEN_BIS) : [];
+            z.pruefend = pruefen.length > 0;
+            if (z.pruefend && z.bereich === 'gesamt') zeichneSchonend();
+            for (const t of pruefen) {
+                if (!block.isConnected) return;
+                try { await partienLaden(t, fortschritt); } catch (e) { /* dann gilt die Naeherung */ }
+                if (t === pruefen[pruefen.length - 1]) z.pruefend = false;
+                zeichneSchonend();
+                if (hub) hub.melden();
+            }
         })();
         return api;
     }
@@ -2426,12 +2736,14 @@
         function uebersicht(modus) {
             hub.aktivId = null;
             hub.serien.forEach(s => { s.block.hidden = true; });
+            hub.serien.forEach(s => s.sichtbar());
             zeichneUebersicht();
             if (modus) Adresse.schreiben({}, modus);
         }
         function zeigen(s, modus) {
             hub.aktivId = s.id;
             hub.serien.forEach(x => { x.block.hidden = x !== s; });
+            hub.serien.forEach(x => x.sichtbar());
             zeichneLeiste();
             s.binden();
             if (modus) { if (s.bereit) s.melde(modus); else Adresse.schreiben({ serie: s.id }, modus); }
@@ -2500,7 +2812,7 @@
     }
 
     // Fuer Tests und fuer Seiten, die den Block erst spaeter einsetzen.
-    window.OnlineTurniere = { start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
+    window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
 
     // pages.csv laedt dieses Skript erst, NACHDEM der Inhalt eingesetzt ist.
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

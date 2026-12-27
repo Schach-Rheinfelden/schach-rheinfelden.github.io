@@ -509,7 +509,7 @@
        ═══════════════════════════════════════════════════════════════════ */
     const NAMEN_DE = {
         "Ruy Lopez": 'Spanische Partie', "Italian Game": 'Italienische Partie', "Scotch Game": 'Schottische Partie', "Vienna Game": 'Wiener Partie', "Russian Game": 'Russische Verteidigung', "Petrov's Defense": 'Russische Verteidigung',
-        "Four Knights Game": 'Vierspringerspiel', "Three Knights Opening": 'Dreispringerspiel', "Two Knights Defense": 'Zweispringerspiel', "Bishop's Opening": 'Läuferspiel', "Center Game": 'Mittelgambit', "Center Game Accepted": 'Angenommenes Mittelgambit', "Danish Gambit": 'Nordisches Gambit', "Danish Gambit Accepted": 'Angenommenes Nordisches Gambit',
+        "Four Knights Game": 'Vierspringerspiel', "Three Knights Opening": 'Dreispringerspiel', "Two Knights Defense": 'Zweispringerspiel', "Bishop's Opening": 'Läuferspiel', "Center Game": 'Mittelgambit', "Center Game Accepted": 'Angenommenes Mittelgambit', "Danish Gambit": 'Nordisches Gambit', "Danish Gambit Accepted": 'Angenommenes Nordisches Gambit', "Danish Gambit Declined": 'Abgelehntes Nordisches Gambit',
         "King's Pawn Game": 'Königsbauernspiel', "King's Pawn Opening": 'Königsbauernspiel', "King's Knight Opening": 'Königsspringerspiel', "Queen's Pawn Game": 'Damenbauernspiel', "Queen's Pawn Opening": 'Damenbauernspiel',
         "Queen's Gambit": 'Damengambit', "Queen's Gambit Accepted": 'Angenommenes Damengambit', "Queen's Gambit Declined": 'Abgelehntes Damengambit', "King's Gambit": 'Königsgambit', "King's Gambit Accepted": 'Angenommenes Königsgambit', "King's Gambit Declined": 'Abgelehntes Königsgambit',
         "Sicilian Defense": 'Sizilianische Verteidigung', "Slav Defense": 'Slawische Verteidigung', "Semi-Slav Defense": 'Halbslawische Verteidigung', "Dutch Defense": 'Holländische Verteidigung', "Alekhine Defense": 'Aljechin-Verteidigung', "Grünfeld Defense": 'Grünfeld-Indische Verteidigung',
@@ -803,7 +803,7 @@
        ═══════════════════════════════════════════════════════════════════ */
 
     const Fenster = (function () {
-        let gebaut = false, vorher = null;
+        let gebaut = false;
         const brett = { partie: null, st: [], zuege: [], gelesen: 0, ply: 0, gedreht: false, laeuft: false, tempo: 1, timer: null };
         const $ = id => document.getElementById(id);
 
@@ -816,7 +816,7 @@
                 + '<h3 id="ot-brett-titel">Partie</h3></div><button type="button" class="ot-knopf ot-zu" data-ot-zu aria-label="Schliessen">✕</button></div>'
                 + '<div class="ot-modal-inhalt"><div id="ot-brett-hinweis" class="ot-hinweisbox" hidden></div>'
                 + '<div class="ot-brett-layout"><div class="ot-brett-spalte">'
-                + '<div class="ot-brett-spieler" id="ot-brett-oben"></div><div class="ot-brett" id="ot-brett" aria-label="Schachbrett"></div><div class="ot-brett-spieler" id="ot-brett-unten"></div>'
+                + '<div class="ot-brett-spieler" id="ot-brett-oben"></div><div class="ot-brett-rahmen"><div class="ot-waage" id="ot-waage" hidden><i></i><span></span></div><div class="ot-brett" id="ot-brett" aria-label="Schachbrett"></div></div><div class="ot-brett-spieler" id="ot-brett-unten"></div>'
                 + '<div class="ot-brett-steuer"><div>'
                 + '<button type="button" class="ot-knopf" data-ot-b="anfang" title="Anfang (Pos1)">|◀</button>'
                 + '<button type="button" class="ot-knopf" data-ot-b="zurueck" title="Zurück (←)">◀</button>'
@@ -824,8 +824,10 @@
                 + '<button type="button" class="ot-knopf" data-ot-b="vor" title="Weiter (→)">▶</button>'
                 + '<button type="button" class="ot-knopf" data-ot-b="ende" title="Ende">▶|</button></div><div>'
                 + '<button type="button" class="ot-knopf" data-ot-b="tempo" id="ot-brett-tempo" title="Tempo">1x</button>'
-                + '<button type="button" class="ot-knopf" data-ot-b="drehen" title="Brett drehen (F)">⇅ Drehen</button></div></div></div>'
-                + '<div class="ot-zuege-panel"><div id="ot-brett-meta" class="ot-zuege-meta"></div><div id="ot-zuege" class="ot-zuege"></div>'
+                + '<button type="button" class="ot-knopf" data-ot-b="drehen" title="Brett drehen (F)">⇅ Drehen</button>'
+                + '<button type="button" class="ot-knopf" data-ot-b="fehler" title="Zum nächsten Fehler (N)" hidden>Nächster Fehler</button>'
+                + '<button type="button" class="ot-knopf" data-ot-b="ton"></button></div></div></div>'
+                + '<div class="ot-zuege-panel"><div id="ot-brett-meta" class="ot-zuege-meta"></div><div id="ot-brett-analyse" class="ot-analyse"></div><div id="ot-zuege" class="ot-zuege"></div><p id="ot-brett-wort" class="ot-wort" aria-live="polite"></p>'
                 + '<div class="ot-zuege-fuss"><span id="ot-brett-ply">Zug 0 / 0</span><span>'
                 + '<button type="button" class="ot-knopf" data-ot-b="link">Link zur Partie</button> '
                 + '<button type="button" class="ot-knopf" data-ot-b="pgn">PGN kopieren</button> '
@@ -851,7 +853,12 @@
                 if (b) brettAktion(b.dataset.otB);
                 const z = ev.target.closest('[data-ot-ply]');
                 if (z) { stopp(); brett.ply = Number(z.dataset.otPly); zeichneBrett(); }
+                const k = ev.target.closest('#ot-kurve svg');
+                if (k) { const r = k.getBoundingClientRect(); stopp(); brett.ply = Math.round((ev.clientX - r.left) / (r.width || 1) * (brett.st.length - 1)); zeichneBrett(); }
             });
+            // Zurueck von Lichess: Ist die Partie inzwischen analysiert?
+            document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('ot-brett-modal').hidden && brett.partie && brett.d && !brett.d.ev) datenHolen(brett.partie, true); });
+            window.addEventListener('resize', () => { if (!$('ot-brett-modal').hidden && brett.d) kurve(); });
             document.addEventListener('keydown', ev => {
                 const offen = Array.from(document.querySelectorAll('.ot-modal:not([hidden])')).pop();
                 if (!offen) return;
@@ -859,7 +866,7 @@
                 if (offen.id !== 'ot-brett-modal') return;
                 const tag = (ev.target.tagName || '').toLowerCase();
                 if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
-                const k = { ArrowLeft: 'zurueck', ArrowRight: 'vor', Home: 'anfang', End: 'ende', ' ': 'spielen', f: 'drehen', F: 'drehen' }[ev.key];
+                const k = { ArrowLeft: 'zurueck', ArrowRight: 'vor', Home: 'anfang', End: 'ende', ' ': 'spielen', f: 'drehen', F: 'drehen', n: 'fehler', N: 'fehler' }[ev.key];
                 if (k) { ev.preventDefault(); brettAktion(k); }
             });
         }
@@ -867,8 +874,11 @@
         function auf(id) {
             bauen();
             const m = $(id);
-            if (!document.querySelector('.ot-modal:not([hidden])')) vorher = document.activeElement;
-            m.hidden = false;
+            if (m.hidden) {
+                m._vorher = document.activeElement;
+                document.body.appendChild(m);      // zuletzt geoeffnet = zuoberst, auch fuer Escape
+                m.hidden = false;
+            }
             document.body.classList.add('ot-modal-offen');
             const k = m.querySelector('.ot-zu');
             if (k) k.focus();
@@ -880,21 +890,197 @@
             if (id === 'ot-brett-modal') { stopp(); adresseMelden(true); }
             if (!document.querySelector('.ot-modal:not([hidden])')) {
                 document.body.classList.remove('ot-modal-offen');
-                if (vorher && vorher.focus) vorher.focus();
             }
+            if (m._vorher && m._vorher.isConnected && m._vorher.focus) m._vorher.focus();
         }
 
         /* ── Brett ─────────────────────────────────────────────────── */
+        /* Bewertung, Fehler und Uhren je Zug kommen von Lichess, sobald das Brett offen ist
+           (Bewertung nur, wenn die Partie dort analysiert wurde). brett.d = {ev, uhr, phasen}. */
+        const geholt = new Map();
+        const URTEIL = { Inaccuracy: ['?!', 'Ungenauigkeit', 'u'], Mistake: ['?', 'Fehler', 'f'], Blunder: ['??', 'Grober Fehler', 'p'] };
+        const WERT = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
+        const zeitText = cs => { const s = Math.max(0, Math.floor(cs / 100)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+        const amZug = p => (brett.schwarzBeginnt ? p + 1 : p) % 2 ? 'black' : 'white';   // wer in Stellung p am Zug ist
+
+        async function datenHolen(g, neu) {
+            const alt = geholt.get(g.id);
+            if (alt && !neu) return zeigeDaten(g, alt);
+            let j = null;
+            try {
+                const r = await fetch('https://lichess.org/game/export/' + g.id + '?moves=false&clocks=true&evals=true&accuracy=true&opening=false&division=true', { headers: { Accept: 'application/json' } });
+                j = r.ok ? await r.json() : null;
+            } catch (e) { /* ohne Zusatzdaten bleibt das Brett, wie es ist */ }
+            if (!j || j.id !== g.id) return;
+            const sp = j.players || {}, d = { ev: Array.isArray(j.analysis) && j.analysis.length ? j.analysis : null, uhr: Array.isArray(j.clocks) ? j.clocks : null, zeit: j.clock || null, phasen: j.division || {},
+                w: (sp.white || {}).analysis || null, s: (sp.black || {}).analysis || null };
+            geholt.set(g.id, d);
+            if (d.w && d.s && g.genau.white == null && typeof d.w.accuracy === 'number') g.genau = { white: d.w.accuracy, black: d.s.accuracy };
+            zeigeDaten(g, d);
+        }
+        function zeigeDaten(g, d) {
+            if (brett.partie !== g) return;
+            brett.d = d;
+            zugliste(); kopfDaten(); zeichneBrett();
+        }
+
+        /** Gewinnaussicht fuer Weiss in Stellung p (0 bis 1), null ohne Analyse. */
+        function aussicht(p) {
+            const ev = brett.d && brett.d.ev;
+            if (!ev) return null;
+            if (p === 0) return 0.51;
+            const e = ev[p - 1];
+            if (!e || (e.eval == null && e.mate == null)) return p === brett.st.length - 1 && brett.partie.status === 'mate' ? (brett.partie.ergebnis === 'white' ? 1 : 0) : aussicht(p - 1);
+            return e.mate != null ? (e.mate > 0 ? 1 : 0) : 1 / (1 + Math.exp(-0.00368208 * e.eval));
+        }
+        function wertText(p) {
+            const e = p && brett.d && brett.d.ev && brett.d.ev[p - 1];
+            if (!e) return '';
+            if (e.mate != null) return e.mate ? 'Matt in ' + Math.abs(e.mate) : '';
+            return e.eval == null ? '' : (e.eval > 0 ? '+' : e.eval < 0 ? '–' : '') + (Math.abs(e.eval) / 100).toFixed(1).replace('.', ',');
+        }
+        const urteil = p => { const e = p && brett.d && brett.d.ev && brett.d.ev[p - 1]; return e && e.judgment && URTEIL[e.judgment.name] || null; };
+        /** Was besser gewesen waere: [Zug in deutscher Notation, Felder]. */
+        function besser(p) {
+            const e = brett.d.ev[p - 1], san = e.variation ? e.variation.trim().split(/\s+/)[0] : '';
+            return e.best || san ? [san ? sanDeutsch(san) : e.best.slice(0, 2) + '–' + e.best.slice(2, 4), e.best || ''] : null;
+        }
+        /** Bedenkzeit des Zuges, der zu Stellung p fuehrte, in Hundertstelsekunden. */
+        function bedenkzeitFuer(p) {
+            const u = brett.d && brett.d.uhr;
+            if (!u || p < 3 || u[p - 1] == null || u[p - 3] == null) return null;
+            const f = amZug(p - 1), inc = brett.partie.berserk[f] ? 0 : ((brett.d.zeit || {}).increment || 0) * 100;
+            return Math.max(0, u[p - 3] - u[p - 1] + inc);
+        }
+        function uhrBei(f, p) {
+            const u = brett.d && brett.d.uhr;
+            if (!u) return null;
+            for (let i = p - 1; i >= 0; i--) if (amZug(i) === f && u[i] != null) return u[i];
+            return brett.d.zeit ? brett.d.zeit.initial * 100 / (brett.partie.berserk[f] ? 2 : 1) : null;
+        }
+        /** Geschlagene Figuren des Gegners und Materialvorsprung. */
+        function beute(f) {
+            const zahl = st => { const n = {}; st.brett.forEach(z => z.forEach(p => { if (p) n[p] = (n[p] || 0) + 1; })); return n; };
+            const jetzt = zahl(brett.st[brett.ply]), start = zahl(brett.st[0]), weiss = f === 'white';
+            const figuren = ['Q', 'R', 'B', 'N', 'P'].map(t => { const k = weiss ? t.toLowerCase() : t; return [k, Math.max(0, (start[k] || 0) - (jetzt[k] || 0))]; });
+            const summe = gross => Object.keys(WERT).reduce((a, t) => a + WERT[t] * (jetzt[gross ? t : t.toLowerCase()] || 0), 0), plus = weiss ? summe(true) - summe(false) : summe(false) - summe(true);
+            if (!plus && !figuren.some(x => x[1])) return '';
+            return '<span class="ot-beute">' + figuren.map(([k, n]) => n ? '<span>' + ('<svg viewBox="0 0 45 45" aria-hidden="true">' + FIG[k] + '</svg>').repeat(n) + '</span>' : '').join('') + (plus > 0 ? '<b>+' + plus + '</b>' : '') + '</span>';
+        }
         function spielerLeiste(p, farbe, sieger) {
-            return '<span><span class="ot-punkt ' + (farbe === 'white' ? 'weiss' : 'schwarz') + '"></span> ' + titelTag(p.titel) + '<b>' + esc(p.name) + '</b> <small>' + (p.rating || '–') + '</small> ' + diffText(p.diff) + '</span>'
-                + (sieger ? '<span class="ot-abzeichen sieg">Sieger</span>' : '');
+            const u = uhrBei(farbe, brett.ply);
+            return '<span class="ot-brett-wer"><span class="ot-punkt ' + (farbe === 'white' ? 'weiss' : 'schwarz') + '"></span> ' + titelTag(p.titel) + '<b>' + esc(p.name) + '</b> <small>' + (p.rating || '–') + '</small> ' + diffText(p.diff) + '</span>'
+                + '<span class="ot-brett-stand">' + beute(farbe) + (sieger ? '<span class="ot-abzeichen sieg">Sieger</span>' : '') + (u == null ? '' : '<time' + (amZug(brett.ply) === farbe && brett.ply < brett.st.length - 1 ? ' class="amzug"' : '') + '>' + zeitText(u) + '</time>') + '</span>';
+        }
+
+        function zugliste() {
+            const max = brett.gelesen;
+            const knopf = p => {
+                const u = urteil(p), w = wertText(p);
+                return '<button type="button" data-ot-ply="' + p + '"' + (p <= max ? '' : ' disabled') + (u ? ' class="u-' + u[2] + '" title="' + u[1] + '"' : '') + '>' + esc(sanDeutsch(brett.zuege[p - 1])) + (u ? '<i>' + u[0] + '</i>' : '') + (w ? '<small>' + w + '</small>' : '') + '</button>';
+            };
+            let z = brett.zuege.length ? '' : '<p class="ot-leer">Keine Züge vorhanden.</p>';
+            for (let i = 0; i < brett.zuege.length; i += 2) z += '<div class="ot-zugpaar"><span>' + (i / 2 + 1) + '.</span>' + knopf(i + 1) + (brett.zuege[i + 1] ? knopf(i + 2) : '<span></span>') + '</div>';
+            $('ot-zuege').innerHTML = z;
+        }
+
+        /** Genauigkeit und Fehlerzahl beider Seiten, dazu Bewertungskurve und Bedenkzeiten. */
+        function kopfDaten() {
+            const g = brett.partie, d = brett.d, ziel = $('ot-brett-analyse');
+            if (!d) { ziel.innerHTML = ''; return; }
+            const zeile = (f, a) => '<div><span class="ot-punkt ' + (f === 'white' ? 'weiss' : 'schwarz') + '"></span><b>' + esc(g[f].name) + '</b>' + (a ? (typeof a.accuracy === 'number' ? '<strong title="Genauigkeit">' + a.accuracy + ' %</strong>' : '<strong>–</strong>')
+                + [['inaccuracy', 'Inaccuracy'], ['mistake', 'Mistake'], ['blunder', 'Blunder']].map(([k, u]) => '<i class="u-' + URTEIL[u][2] + '" title="' + URTEIL[u][1] + '">' + URTEIL[u][0] + ' ' + (a[k] || 0) + '</i>').join('') : '') + '</div>';
+            ziel.innerHTML = (d.ev ? '<div class="ot-genau">' + zeile('white', d.w) + zeile('black', d.s) + '</div>'
+                : '<p class="ot-genau-leer">Noch ohne Computeranalyse. <a href="https://lichess.org/' + encodeURIComponent(g.id) + '" target="_blank" rel="noopener">Auf Lichess anfordern ↗</a></p>') + '<div id="ot-kurve"></div>';
+            $('ot-brett-modal').querySelector('[data-ot-b="fehler"]').hidden = !(d.ev && brett.zuege.some((_, i) => { const u = urteil(i + 1); return u && u[2] !== 'u'; }));
+            kurve();
+        }
+        function kurve() {
+            const ziel = $('ot-kurve'), max = brett.st.length - 1;
+            if (!ziel || max < 2) return;
+            const mitWert = !!brett.d.ev, mitZeit = !!brett.d.uhr, W = Math.max(240, ziel.clientWidth || 420), HK = mitWert ? 74 : 0, HZ = mitZeit ? 26 : 0, H = HK + (HK && HZ ? 6 : 0) + HZ, X = p => p / max * W;
+            if (!H) { ziel.innerHTML = ''; return; }
+            let s = '';
+            if (mitWert) {
+                const pt = Array.from({ length: max + 1 }, (_, p) => X(p).toFixed(1) + ',' + (HK * (1 - aussicht(p))).toFixed(1));
+                s += '<rect class="grund" x="0" y="0" width="' + W + '" height="' + HK + '" rx="8"/><path class="flaeche" d="M0,' + HK + ' L' + pt.join(' L') + ' L' + W + ',' + HK + 'Z"/><line class="mitte" x1="0" x2="' + W + '" y1="' + HK / 2 + '" y2="' + HK / 2 + '"/>';
+                [['middle', 'Mittelspiel'], ['end', 'Endspiel']].forEach(([k, l]) => { const p = brett.d.phasen[k]; if (p && p < max) s += '<line class="phase" x1="' + X(p) + '" x2="' + X(p) + '" y1="0" y2="' + HK + '"/><text x="' + (X(p) + 4) + '" y="10">' + l + '</text>'; });
+                for (let p = 1; p <= max; p++) { const u = urteil(p); if (u && u[2] !== 'u') s += '<circle class="u-' + u[2] + '" cx="' + X(p) + '" cy="' + HK * (1 - aussicht(p)) + '" r="3.6"/>'; }
+            }
+            if (mitZeit) {
+                const z = Array.from({ length: max }, (_, i) => bedenkzeitFuer(i + 1) || 0), hoch = Math.max(100, ...z), b = Math.max(1, W / max * 0.72);
+                z.forEach((t, i) => { if (t) s += '<rect class="zeit ' + (amZug(i) === 'white' ? 'w' : 's') + '" x="' + (X(i + 0.5) - b / 2).toFixed(1) + '" y="' + (H - t / hoch * HZ).toFixed(1) + '" width="' + b.toFixed(1) + '" height="' + (t / hoch * HZ).toFixed(1) + '"><title>' + (Math.floor(i / 2) + 1) + (i % 2 ? '… ' : '. ') + esc(sanDeutsch(brett.zuege[i])) + ': ' + uhrText(t) + '</title></rect>'; });
+            }
+            ziel.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (mitWert ? 'Bewertung' : '') + (mitWert && mitZeit ? ' und ' : '') + (mitZeit ? 'Bedenkzeit' : '') + ' im Verlauf, antippen springt zum Zug">' + s + '<line class="jetzt" id="ot-kurve-jetzt" y1="0" y2="' + H + '"/></svg>'
+                + '<small>' + (mitWert ? 'Oben: Aussichten von Weiss. ' : '') + (mitZeit ? (mitWert ? 'Unten: ' : '') + 'Bedenkzeit pro Zug.' : '') + '</small>';
+            kurveJetzt();
+        }
+        function kurveJetzt() {
+            const l = $('ot-kurve-jetzt'); if (!l) return;
+            const x = brett.ply / Math.max(1, brett.st.length - 1) * l.ownerSVGElement.viewBox.baseVal.width || 0;
+            l.setAttribute('x1', x); l.setAttribute('x2', x);
+        }
+
+        /** Ein Satz zur gezeigten Stellung. */
+        function wort() {
+            const p = brett.ply, ziel = $('ot-brett-wort'), u = urteil(p), w = aussicht(p), t = bedenkzeitFuer(p);
+            if (brett.pfeil && brett.pfeilBei === p) { ziel.innerHTML = 'Hier wäre <b>' + esc(besser(p + 1)[0]) + '</b> besser gewesen. <button type="button" class="ot-textknopf" data-ot-b="vor">Zurück zur Partie</button>'; return; }
+            if (!p) { ziel.textContent = 'Mit den Pfeiltasten ← → blättern, die Leertaste spielt ab.'; return; }
+            const seite = w > 0.5 ? 'Weiss' : 'Schwarz', a = Math.abs((w == null ? 0.5 : w) - 0.5), matt = (brett.d && brett.d.ev && brett.d.ev[p - 1] || {}).mate;
+            const lage = w == null ? '' : p === brett.st.length - 1 && brett.partie.status === 'mate' ? 'Matt.' : matt ? seite + ' setzt in ' + Math.abs(matt) + (Math.abs(matt) === 1 ? ' Zug' : ' Zügen') + ' matt.' : a < 0.06 ? 'Ausgeglichen.' : seite + (a < 0.15 ? ' steht etwas besser.' : a < 0.3 ? ' steht klar besser.' : ' steht auf Gewinn.');
+            const b = u && besser(p);
+            ziel.innerHTML = (u ? '<b class="u-' + u[2] + '">' + u[1] + '.</b> ' + (b ? 'Besser war ' + (b[1] ? '<button type="button" class="ot-textknopf" data-ot-b="besser">' + esc(b[0]) + '</button>' : '<b>' + esc(b[0]) + '</b>') + '. ' : '') : '') + lage + (t != null ? ' <small>Bedenkzeit ' + uhrText(t) + '</small>' : '');
+            if (!ziel.innerHTML.trim()) ziel.textContent = 'Zug ' + Math.ceil(p / 2) + ' von ' + Math.ceil((brett.st.length - 1) / 2);
+        }
+
+        /* Klang wie in den Taktik-Aufgaben (Holz), mit demselben Schalter. */
+        const Klang = (function () {
+            let c = null;
+            const an = () => { try { return JSON.parse(localStorage.getItem('taktik-ton') || 'true') !== false; } catch (e) { return true; } };
+            function ton(t, hz, dauer, laut, zu) {
+                const o = c.createOscillator(), g = c.createGain();
+                o.frequency.setValueAtTime(hz, t); if (zu) o.frequency.exponentialRampToValueAtTime(zu, t + dauer * 0.8);
+                g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(laut, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+                o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dauer + 0.03);
+            }
+            return {
+                an, setzen: v => { try { localStorage.setItem('taktik-ton', JSON.stringify(!!v)); } catch (e) { /* gesperrt */ } },
+                zug(san) {
+                    if (!an()) return;
+                    try {
+                        const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+                        c = c || new A(); if (c.state === 'suspended') c.resume();
+                        const t = c.currentTime + 0.01;
+                        if (/x/.test(san)) { ton(t, 160, 0.14, 0.26, 80); ton(t + 0.05, 230, 0.09, 0.12, 120); } else ton(t, 190, 0.11, 0.22, 95);
+                        if (/#/.test(san)) [523, 659, 784, 1047].forEach((h, i) => ton(t + 0.08 + i * 0.09, h, 0.7, 0.07)); else if (/\+/.test(san)) ton(t + 0.05, 1047, 0.45, 0.06);
+                    } catch (e) { /* Ton ist Zugabe */ }
+                }
+            };
+        })();
+        function tonKnopf() { const b = $('ot-brett-modal').querySelector('[data-ot-b="ton"]'), an = Klang.an(); b.innerHTML = an ? SYMBOL.ton : SYMBOL.tonAus; b.title = an ? 'Ton ausschalten' : 'Ton einschalten'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', an); }
+
+        /** Die eben gezogene Figur gleitet auf ihr Feld. */
+        function gleiten(vorher) {
+            const vor = brett.ply === vorher + 1, zug = vor ? brett.st[brett.ply] : brett.ply === vorher - 1 ? brett.st[vorher] : null;
+            if (!zug || !zug.von || ruhig()) return;
+            const ort = sq => { const c = 'abcdefgh'.indexOf(sq[0]), r = 8 - Number(sq[1]); return brett.gedreht ? [7 - c, 7 - r] : [c, r]; };
+            const a = ort(vor ? zug.von : zug.nach), z = ort(vor ? zug.nach : zug.von), feld = $('ot-brett').children[z[1] * 8 + z[0]], f = feld && feld.querySelector('.ot-figur');
+            if (!f || !f.animate) return;
+            const b = feld.offsetWidth; feld.style.zIndex = 5;
+            f.animate([{ transform: 'translate(' + (a[0] - z[0]) * b + 'px,' + (a[1] - z[1]) * b + 'px)' }, { transform: 'none' }], { duration: 170, easing: 'ease-out' });
+        }
+        function pfeilSvg(uci) {
+            const ort = sq => { const c = 'abcdefgh'.indexOf(sq[0]), r = 8 - Number(sq[1]); return (brett.gedreht ? [7 - c, 7 - r] : [c, r]).map(x => x * 100 + 50); };
+            const [x1, y1] = ort(uci.slice(0, 2)), [x2, y2] = ort(uci.slice(2, 4)), l = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / l, uy = (y2 - y1) / l, ex = x2 - ux * 42, ey = y2 - uy * 42;
+            return '<svg class="ot-pfeil" viewBox="0 0 800 800" aria-hidden="true"><line x1="' + x1 + '" y1="' + y1 + '" x2="' + ex + '" y2="' + ey + '"/><path d="M' + x2 + ',' + y2 + ' L' + (ex - uy * 30) + ',' + (ey + ux * 30) + ' L' + (ex + uy * 30) + ',' + (ey - ux * 30) + 'Z"/></svg>';
         }
 
         function zeichneBrett() {
             const g = brett.partie;
             if (!g) return;
-            const max = brett.st.length - 1;
+            const max = brett.st.length - 1, vorher = brett.gezeigt;
             brett.ply = Math.max(0, Math.min(brett.ply, max));
+            if (brett.pfeilBei !== brett.ply) brett.pfeil = '';
             const oben = brett.gedreht ? 'white' : 'black', unten = brett.gedreht ? 'black' : 'white';
             $('ot-brett-oben').className = 'ot-brett-spieler' + (g.ergebnis === oben ? ' sieger' : '');
             $('ot-brett-oben').innerHTML = spielerLeiste(g[oben], oben, g.ergebnis === oben);
@@ -915,7 +1101,15 @@
                     + (p && FIG[p] ? '<svg class="ot-figur" viewBox="0 0 45 45" aria-hidden="true">' + FIG[p] + '</svg>' : '')
                     + '</div>';
             }
-            $('ot-brett').innerHTML = html;
+            $('ot-brett').innerHTML = html + (brett.pfeil ? pfeilSvg(brett.pfeil) : '');
+            const w = aussicht(brett.ply), waage = $('ot-waage');
+            waage.hidden = w == null; waage.classList.toggle('gedreht', brett.gedreht);
+            if (w != null) { waage.firstChild.style.height = (w * 100).toFixed(1) + '%'; waage.lastChild.textContent = wertText(brett.ply).replace('Matt in ', '#'); waage.title = wertText(brett.ply); }
+            wort(); kurveJetzt();
+            if (vorher !== brett.ply) {
+                if (vorher != null) { gleiten(vorher); if (brett.ply === vorher + 1) Klang.zug(brett.zuege[brett.ply - 1] || ''); }
+                brett.gezeigt = brett.ply;
+            }
             /* Den aktuellen Zug sichtbar halten - aber NUR die Zugliste scrollen.
                scrollIntoView wuerde das ganze Fenster mitziehen; auf dem Handy
                rutschte dann das Brett nach oben aus dem Blick. */
@@ -971,6 +1165,15 @@
             if (a === 'tempo') { brett.tempo = (brett.tempo + 1) % TEMPO.length; if (brett.laeuft) { stopp(); brettAktion('spielen'); } else zeichneBrett(); return; }
             if (a === 'drehen') { brett.gedreht = !brett.gedreht; zeichneBrett(); return; }
             if (a === 'pgn') { pgnKopieren(); return; }
+            if (a === 'ton') { Klang.setzen(!Klang.an()); tonKnopf(); return; }
+            if (a === 'besser') { const b = besser(brett.ply); if (!b) return; stopp(); brett.ply--; brett.pfeil = b[1]; brett.pfeilBei = brett.ply; zeichneBrett(); return; }
+            if (a === 'fehler') {
+                if (!brett.d || !brett.d.ev) return;
+                stopp();
+                const l = brett.zuege.map((_, i) => i + 1).filter(p => p <= max && urteil(p) && urteil(p)[2] !== 'u');
+                if (l.length) { brett.ply = l.find(p => p > brett.ply) || l[0]; zeichneBrett(); }
+                return;
+            }
             stopp();
             if (a === 'link') { zeichneBrett(); linkZurStellung(); return; }
             if (a === 'anfang') brett.ply = 0;
@@ -998,7 +1201,7 @@
             bauen();
             stopp();
             const r = Schach.nachspielen(g.zuege, g.startFen);
-            Object.assign(brett, { partie: g, st: r.stellungen, zuege: r.zuege, gelesen: r.gelesen, ply: zug || 0, gedreht: false });
+            Object.assign(brett, { partie: g, st: r.stellungen, zuege: r.zuege, gelesen: r.gelesen, ply: zug || 0, gedreht: false, d: null, pfeil: '', pfeilBei: -1, gezeigt: null, schwarzBeginnt: / b /.test(g.startFen || '') });
             $('ot-brett-eco').textContent = g.eco;
             $('ot-brett-titel').textContent = g.eroeffnung || 'Partie';
             const h = $('ot-brett-hinweis');
@@ -1007,18 +1210,10 @@
             $('ot-brett-meta').innerHTML = '<div><small>Ergebnis</small><b>' + ergebnisText(g) + '</b> <span>(' + esc(g.ende) + ')</span></div>'
                 + '<div class="rechts"><span>' + esc(g.turnier) + '</span><span>' + (g.runde ? 'Runde ' + g.runde + ' · ' : '') + g.zugzahl + ' Züge</span></div>';
             $('ot-brett-lichess').href = 'https://lichess.org/' + encodeURIComponent(g.id);
-            let z = '';
-            if (!r.zuege.length) z = '<p class="ot-leer">Keine Züge vorhanden.</p>';
-            for (let i = 0; i < r.zuege.length; i += 2) {
-                const ok = n => n <= r.gelesen;
-                z += '<div class="ot-zugpaar"><span>' + (i / 2 + 1) + '.</span>'
-                    + '<button type="button" data-ot-ply="' + (i + 1) + '"' + (ok(i + 1) ? '' : ' disabled') + '>' + esc(sanDeutsch(r.zuege[i])) + '</button>'
-                    + (r.zuege[i + 1] ? '<button type="button" data-ot-ply="' + (i + 2) + '"' + (ok(i + 2) ? '' : ' disabled') + '>' + esc(sanDeutsch(r.zuege[i + 1])) + '</button>' : '<span></span>')
-                    + '</div>';
-            }
-            $('ot-zuege').innerHTML = z;
+            zugliste(); kopfDaten(); tonKnopf(); $('ot-brett-modal').querySelector('[data-ot-b="fehler"]').hidden = true;
             auf('ot-brett-modal');
             zeichneBrett();
+            datenHolen(g);
         }
 
         /* ── Direktvergleich ───────────────────────────────────────── */
@@ -1117,6 +1312,8 @@
         kalender: 'M8 3v4M16 3v4M4 10h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z',
         pokal: 'M8 4h8v5a4 4 0 01-8 0V4zM8 5H4v1a4 4 0 004 4M16 5h4v1a4 4 0 01-4 4M12 13v4M8 20h8M9 20c0-2 1-3 3-3s3 1 3 3',
         personen: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20v-1a5 5 0 015-5h2a5 5 0 015 5v1M16 4.3a3.5 3.5 0 010 6.4M18 14.4a5 5 0 013 4.6v1',
+        ton: 'M4 9v6h4l5 4V5L8 9H4zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11',
+        tonAus: 'M4 9v6h4l5 4V5L8 9H4zM17 9.5l5 5M22 9.5l-5 5',
         balken: 'M5 20v-9M12 20V4M19 20v-6',
         teilen: 'M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5',
         bild: 'M4 16l4.6-4.6a2 2 0 012.8 0L16 16m-2-2l1.6-1.6a2 2 0 012.8 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z'
@@ -1316,6 +1513,17 @@
     const familie = g => g.eroeffnung.split(/[:,]/)[0].trim();
     const uhrText = cs => { const s = cs / 100; return s < 10 ? s.toFixed(1).replace('.', ',') + ' Sek.' : s < 60 ? Math.floor(s) + ' Sek.' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ' Min.'; };
     const dauerText = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' Min.' : Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + m % 60 + ' Min.' : ''); };
+    /** Kuerzel im Kreis. Die Buchstaben stehen im Attribut, damit Suche und Vorlesen den Namen nicht doppelt haben. */
+    const namensKreis = name => {
+        const teile = name.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_\-.]+/).filter(x => /[a-z]/i.test(x));
+        return '<span class="ot-kreis" aria-hidden="true" data-k="' + esc((teile.length > 1 ? teile[0][0] + teile[1][0] : (teile[0] || name).slice(0, 2)).toUpperCase()) + '"></span>';
+    };
+    /** Form: die letzten fuenf Partien, die neueste rechts. Antippen oeffnet die Partie. */
+    const formHtml = s => !s || !s.liste.length ? '<span class="ot-leise">–</span>' : '<span class="ot-form">' + s.liste.slice(-5).map(e => {
+        const w = { S: 'Sieg', R: 'Remis', N: 'Niederlage' }[e.e] + ' gegen ' + e.gegner.name;
+        return '<button type="button" class="lc-form ' + (e.e === 'R' ? 'U' : e.e) + '" data-ot-brett="' + esc(e.g.id) + '" title="' + esc(w) + '" aria-label="' + esc(w + ', Partie öffnen') + '">' + e.e + '</button>';
+    }).join('') + '</span>';
+    const wertBalken = (w, max, text) => '<span class="lc-ep"><i style="width:' + (max > 0 ? Math.max(0, w / max * 100) : 0).toFixed(1) + '%"></i><b>' + text + '</b></span>';
     const mittel = l => l.length ? l.reduce((a, x) => a + x, 0) / l.length : null;
     const anderer = f => f === 'white' ? 'black' : 'white';
 
@@ -2542,19 +2750,21 @@
                 punkte: (a, b) => (b.punkte - a.punkte) || (b.teil - a.teil)
             }[z.svSort];
             const liste = alle.filter(e => !q || e.name.toLowerCase().includes(q)).sort(sortierer);
-            const zeig = z.svMehr || q ? liste : liste.slice(0, 50);
+            const zeig = z.svMehr || q ? liste : liste.slice(0, 50), gespielt = serie().filter(t => t.status !== 'geplant');
+            const pers = gespielt.every(t => t.partien) ? personenStatistik(gespielt.flatMap(t => t.partien)) : null, hoch = Math.max(0, ...alle.map(e => e.punkte)), gpHoch = Math.max(0, ...alle.map(e => e.gp));
+            if (!pers && !laedtNoch()) allePartien(gespielt);
             el.ansicht.innerHTML = '<div class="ot-karte ot-ohne-polster"><div class="ot-werkzeug"><div><h3 class="ot-mittel">👥 Spieler der Serie</h3></div>'
                 + '<div class="ot-werkzeug-rechts"><input type="search" class="search-bar ot-suche" data-ot-feld="svSuche" placeholder="Spieler suchen …" value="' + esc(z.svSuche) + '">'
                 + '<select class="search-bar ot-klein-select" data-ot-feld="svSort" aria-label="Sortierung">'
                 + [['gp', 'Nach Gesamtwertung'], ['teil', 'Nach Teilnahmen'], ['punkte', 'Nach Turnierpunkten'], ['bester', 'Nach bester Platzierung'], ['rating', 'Nach Rating'], ['name', 'Nach Name']]
                     .filter(([v]) => v !== 'gp' || cfg.wertung)
                     .map(([v, l]) => '<option value="' + v + '"' + (z.svSort === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div></div>'
-                + '<div class="ot-tabelle-wrap"><table class="ot-daten"><thead><tr><th>Spieler</th><th class="r">Teilnahmen</th><th class="r">Beste Platzierung</th><th class="r">Siege</th><th class="r">Podest</th><th class="r">Turnierpunkte</th>'
+                + '<div class="ot-tabelle-wrap"><table class="ot-daten ot-schoen"><thead><tr><th>Spieler</th><th title="Die letzten fünf Partien, die neueste rechts">Form</th><th class="r">Teilnahmen</th><th class="r">Beste Platzierung</th><th class="r">Siege</th><th class="r">Podest</th><th class="r">Turnierpunkte</th>'
                 + (cfg.wertung ? '<th class="r gold">Gesamtwertung</th>' : '') + '</tr></thead><tbody>'
-                + (zeig.map(e => '<tr class="klickbar" data-ot-serienspieler="' + esc(e.key) + '"><td><b>' + titelTag(e.titel) + esc(e.name) + '</b> <small>' + (e.rating || '') + '</small></td>'
+                + (zeig.map(e => '<tr class="klickbar" data-ot-serienspieler="' + esc(e.key) + '"><td class="ot-wer">' + namensKreis(e.name) + '<b>' + titelTag(e.titel) + esc(e.name) + '</b> <small>' + (e.rating || '') + '</small></td><td>' + (pers ? formHtml(pers.get(e.key)) : '…') + '</td>'
                     + '<td class="r">' + e.teil + '</td><td class="r">' + platzText(e.bester) + '</td><td class="r">' + (e.siege || '–') + '</td><td class="r">' + (e.podest || '–') + '</td>'
-                    + '<td class="r">' + pkt(e.punkte) + '</td>' + (cfg.wertung ? '<td class="r gold">' + (e.gpRang ? pkt(e.gp) + ' <small>(' + e.gpRang + '.)</small>' : '–') + '</td>' : '') + '</tr>').join('')
-                    || '<tr><td colspan="' + (cfg.wertung ? 7 : 6) + '" class="ot-leer">' + (alle.length ? 'Kein Spieler gefunden.' : laedtNoch() ? 'Ranglisten werden geladen …' : 'Noch keine Spieler – sobald das erste Turnier gespielt ist, stehen hier alle Teilnehmenden.') + '</td></tr>')
+                    + '<td class="r">' + wertBalken(e.punkte, hoch, pkt(e.punkte)) + '</td>' + (cfg.wertung ? '<td class="r gold">' + (e.gpRang ? wertBalken(e.gp, gpHoch, pkt(e.gp) + ' <small>(' + e.gpRang + '.)</small>') : '–') + '</td>' : '') + '</tr>').join('')
+                    || '<tr><td colspan="' + (cfg.wertung ? 8 : 7) + '" class="ot-leer">' + (alle.length ? 'Kein Spieler gefunden.' : laedtNoch() ? 'Ranglisten werden geladen …' : 'Noch keine Spieler – sobald das erste Turnier gespielt ist, stehen hier alle Teilnehmenden.') + '</td></tr>')
                 + '</tbody></table></div>'
                 + (zeig.length < liste.length ? '<div class="ot-mittig"><button type="button" class="ot-knopf" data-ot-mehr="svMehr">Alle ' + liste.length + ' Spieler anzeigen</button></div>' : '')
                 + '</div>';
@@ -2619,7 +2829,7 @@
             if (t.status === 'fertig' && !teil && !z.podestAb.has(t.uid)) z.podestAb.set(t.uid, Date.now());
 
             const q = z.rlSuche.trim().toLowerCase();
-            const liste = spieler.filter(p => !q || p.name.toLowerCase().includes(q));
+            const liste = spieler.filter(p => !q || p.name.toLowerCase().includes(q)), hoch = Math.max(0, ...spieler.map(p => p.punkte));
 
             el.ansicht.innerHTML =
                 '<div class="ot-karte ot-zusammenfassung"><div>'
@@ -2640,20 +2850,21 @@
                 + '<div class="ot-karte ot-ohne-polster"><div class="ot-werkzeug"><div><h3 class="ot-mittel">Rangliste</h3><small>Klick auf eine Zeile öffnet das Spieler-Dossier.</small></div>'
                 + '<div class="ot-werkzeug-rechts"><input type="search" class="search-bar ot-suche" data-ot-feld="rlSuche" placeholder="Spieler filtern …" value="' + esc(z.rlSuche) + '">'
                 + '<button type="button" class="ot-knopf" data-ot-csv="rangliste">CSV</button></div></div>'
-                + '<div class="ot-tabelle-wrap"><table class="ot-daten"><thead><tr><th>Rang</th><th>Spieler</th><th class="r">Punkte</th><th class="r">Partien</th><th class="m">S / R / N</th><th class="r">Sieg-%</th>'
+                + '<div class="ot-tabelle-wrap"><table class="ot-daten ot-schoen"><thead><tr><th>Rang</th><th>Spieler</th><th title="Die letzten fünf Partien, die neueste rechts">Form</th><th class="r">Punkte</th><th class="r">Partien</th><th>S / R / N</th><th class="r">Sieg-%</th>'
                 + '<th class="r">' + (t.typ === 'swiss' ? 'Feinw. / Leist.' : 'Leistung') + '</th><th class="r">Ø Gegner</th></tr></thead><tbody>'
                 + (liste.map(p => {
                     const s = st && st.get(p.key), gs = s ? s.s + s.r + s.n : null;
                     return '<tr class="klickbar' + (p.rang <= 3 && t.status === 'fertig' ? ' podest' : '') + '" data-ot-spieler="' + esc(p.key) + '">'
                         + '<td class="ot-rangzelle">' + (t.status === 'fertig' ? medaille(p.rang) : p.rang) + '</td>'
-                        + '<td><b>' + titelTag(p.titel) + esc(p.name) + '</b> <small>' + (p.rating || '') + '</small></td>'
-                        + '<td class="r gold">' + pkt(p.punkte) + '</td>'
+                        + '<td class="ot-wer">' + namensKreis(p.name) + '<b>' + titelTag(p.titel) + esc(p.name) + '</b> <small>' + (p.rating || '') + '</small></td>'
+                        + '<td>' + (st ? formHtml(s) : '…') + '</td>'
+                        + '<td class="r gold">' + wertBalken(p.punkte, hoch, pkt(p.punkte)) + '</td>'
                         + '<td class="r">' + (gs == null ? '…' : gs) + '</td>'
-                        + '<td class="m">' + (s ? s.s + ' / ' + s.r + ' / ' + s.n : st ? '0 / 0 / 0' : '…') + '</td>'
+                        + '<td>' + (s ? quoteBalken(s) : st ? '0 / 0 / 0' : '…') + '</td>'
                         + '<td class="r">' + (gs ? Math.round(s.s / gs * 100) + ' %' : '–') + '</td>'
-                        + '<td class="r">' + (t.typ === 'swiss' ? (p.feinwertung != null ? dez(p.feinwertung) : '–') + ' <small>/ ' + (p.leistung || '–') + '</small>' : (p.leistung || '–')) + '</td>'
+                        + '<td class="r">' + (t.typ === 'swiss' ? (p.feinwertung != null ? dez(p.feinwertung) : '–') + ' <small>/ ' + (p.leistung || '–') + '</small>' : (p.leistung || '–') + (p.leistung && p.rating ? '<small class="' + (p.leistung >= p.rating ? 'auf' : 'ab') + '" title="Gegenüber dem Rating">' + (p.leistung >= p.rating ? '+' : '−') + Math.abs(p.leistung - p.rating) + '</small>' : '')) + '</td>'
                         + '<td class="r">' + (s ? (schnitt(s.gegner) || '–') : '…') + '</td></tr>';
-                }).join('') || '<tr><td colspan="8" class="ot-leer">Keine Spieler gefunden.</td></tr>')
+                }).join('') || '<tr><td colspan="9" class="ot-leer">Keine Spieler gefunden.</td></tr>')
                 + '</tbody></table></div>' + ohnePartieHtml(t) + '</div>';
             verweisEinsetzen(() => turnierModell(t));
         }
@@ -2818,7 +3029,7 @@
                 if (t.partien || t.partienFehler) continue;
                 try { await partienLaden(t, fortschritt); } catch (e) { t.partienFehler = e.message; }
                 if (!block.isConnected) break;
-                if (z.bereich === 'statistik') zeichneSchonend();
+                if (z.bereich === 'statistik' || z.bereich === 'spieler') zeichneSchonend();
             }
             holtAlle = false;
         }
@@ -3017,15 +3228,21 @@
                 + '</div>';
             if (!fehlt.length && z.pruefend) h += '<p class="ot-ohne-partie">Es wird noch geprüft, wer wirklich gespielt hat …</p>';
             if (fehlt.length) h += '<div class="ot-polster">' + fehlt.map(t => fortschrittHTML(t, 'spieler')).join('') + '</div>';
-            h += '<div class="ot-tabelle-wrap"><table class="ot-daten"><thead><tr><th>Rang</th><th>Spieler</th><th class="r">Teiln.</th>'
+            const mitForm = turniere.every(t => t.partien), pers = mitForm ? personenStatistik(turniere.flatMap(t => t.partien)) : null, spitze = zeilen[0] ? zeilen[0].summe : 0;
+            // Veraenderung durch das letzte Turnier
+            const letztes = turniere.reduce((a, t) => !a || new Date(t.start) > new Date(a.start) ? t : a, null);
+            const davor = turniere.length > 1 ? new Map(gesamtwertung(turniere.filter(t => t !== letztes), cfg, z.gpModus, z.gpStreich).zeilen.map(r => [r.key, r.rang])) : null;
+            const trend = r => { if (!davor) return ''; const d = davor.has(r.key) ? davor.get(r.key) - r.rang : null; return d === null ? '<i class="auf" title="Zum ersten Mal dabei">neu</i>' : d ? '<i class="' + (d > 0 ? 'auf' : 'ab') + '" title="Vor dem letzten Turnier: Rang ' + davor.get(r.key) + '">' + (d > 0 ? '▲' : '▼') + Math.abs(d) + '</i>' : ''; };
+            h += '<div class="ot-tabelle-wrap"><table class="ot-daten ot-schoen"><thead><tr><th>Rang</th><th>Spieler</th><th title="Die letzten fünf Partien, die neueste rechts">Form</th><th class="r">Teiln.</th>'
                 + turniere.map(t => '<th class="r" title="' + esc('#' + t.nr + ' ' + t.name + ' · ' + datumText(t.start)) + '">#' + t.nr + '<br><small>' + kurzDatum(t.start) + '</small></th>').join('')
                 + '<th class="r gold">Gesamt</th></tr></thead><tbody>'
-                + (zeig.map(r => '<tr class="klickbar' + (r.rang <= 3 ? ' podest' : '') + '" data-ot-serienspieler="' + esc(r.key) + '" title="Laufbahn von ' + esc(r.name) + ' anzeigen"><td class="ot-rangzelle">' + medaille(r.rang) + '</td>'
-                    + '<td><b>' + titelTag(r.titel) + esc(r.name) + '</b>' + (r.siege ? ' <small>' + r.siege + '× Sieg</small>' : '') + '</td>'
+                + (zeig.map(r => '<tr class="klickbar' + (r.rang <= 3 ? ' podest' : '') + '" data-ot-serienspieler="' + esc(r.key) + '" title="Laufbahn von ' + esc(r.name) + ' anzeigen"><td class="ot-rangzelle">' + medaille(r.rang) + trend(r) + '</td>'
+                    + '<td class="ot-wer">' + namensKreis(r.name) + '<b>' + titelTag(r.titel) + esc(r.name) + '</b>' + (r.siege ? ' <small>' + r.siege + '× Sieg</small>' : '') + '</td>'
+                    + '<td>' + (pers ? formHtml(pers.get(r.key)) : '…') + '</td>'
                     + '<td class="r">' + r.teil + '/' + turniere.length + '</td>'
-                    + r.zellen.map(c => c ? '<td class="r' + (c.gestrichen ? ' gestrichen' : '') + '" title="Platz ' + c.rang + (c.gestrichen ? ' (gestrichen)' : '') + '">' + pkt(c.wert) + '<small> · ' + c.rang + '.</small></td>' : '<td class="r ot-leise">–</td>').join('')
-                    + '<td class="r gold gross">' + pkt(r.summe) + '</td></tr>').join('')
-                    || '<tr><td colspan="' + (turniere.length + 4) + '" class="ot-leer">' + (q ? 'Kein Spieler gefunden.' : fehlt.length ? 'Ranglisten werden geladen …' : 'Noch keine Einträge.') + '</td></tr>')
+                    + r.zellen.map(c => c ? '<td class="r' + (c.gestrichen ? ' gestrichen' : '') + '" title="Platz ' + c.rang + (c.gestrichen ? ' (gestrichen)' : '') + '">' + pkt(c.wert) + '<small class="ot-platz p' + c.rang + '">' + c.rang + '.</small></td>' : '<td class="r ot-leise">–</td>').join('')
+                    + '<td class="r gold gross">' + wertBalken(r.summe, spitze, pkt(r.summe)) + '</td></tr>').join('')
+                    || '<tr><td colspan="' + (turniere.length + 5) + '" class="ot-leer">' + (q ? 'Kein Spieler gefunden.' : fehlt.length ? 'Ranglisten werden geladen …' : 'Noch keine Einträge.') + '</td></tr>')
                 + '</tbody></table></div>'
                 + (zeig.length < gefiltert.length ? '<div class="ot-mittig"><button type="button" class="ot-knopf" data-ot-mehr="gpMehr">Alle ' + gefiltert.length + ' Spieler anzeigen</button></div>' : '')
                 + '<div class="ot-fussleiste"><span>' + turniere.map(t => '#' + t.nr + ' = ' + esc(t.name) + ', ' + kurzDatum(t.start)).join(' · ') + '</span></div></div>';
@@ -3147,6 +3364,8 @@
             if (x.closest('[data-ot-analysen]')) { analysenHolen(3000); return; }
             const li = x.closest('[data-ot-liste]');
             if (li) { listeOeffnen(li.dataset.otListe); return; }
+            const fo = x.closest('.ot-form [data-ot-brett]');
+            if (fo) { const g = z.turniere.flatMap(q => q.partien || []).find(p => p.id === fo.dataset.otBrett); if (g) Fenster.brettOeffnen(g); return; }
             const ssp = x.closest('[data-ot-serienspieler]');
             if (ssp) { serienSpielerOeffnen(ssp.dataset.otSerienspieler); return; }
             const tab = x.closest('[data-ot-tab]');

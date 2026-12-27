@@ -1418,7 +1418,12 @@
         });
     }
 
-    const MASSE = { gesamt: ['Gesamtwertung', 'Pkt.'], punkte: ['Punkte', 'Punkte'], siege: ['Siege', 'Siege'], partien: ['Partien', 'Partien'], quote: ['Erfolgsquote', '%'] };
+    // Ein Turnier hat Punkte; in der Serie muss klar sein, welche: Serien- oder Turnierpunkte.
+    const massName = (m, k) => k === 'punkte' && m.id === 'serie' ? 'Turnierpunkte' : MASSE[k][0];
+    const rennTitel = m => (m.id === 'serie' ? 'Serie' : 'Turnier') + ' im Zeitraffer';
+    /** Was gerade zu sehen ist: "#1 Jans Arena · Turnierpunkte, Minute für Minute". */
+    const rennZeile = (m, k) => (m.id === 'serie' ? (m.max === 2 ? 'Beide' : 'Alle ' + m.max) + ' Turniere' : m.name) + ' · ' + (k === 'punkte' ? 'Turnierpunkte' : MASSE[k][0]) + ', ' + m.takt;
+    const MASSE = { gesamt: ['Serienpunkte', 'Serienpunkte'], punkte: ['Punkte', 'Punkte'], siege: ['Siege', 'Siege'], partien: ['Partien', 'Partien'], quote: ['Erfolgsquote', '%'] };
     const partieZahl = (e, f) => e.reduce((a, x) => a + (x.e === 'S' ? f : x.e === 'R' ? f / 2 : 0), 0);
 
     /** Stand aus Ereignissen: personen = [{key,name,titel,ev:[{t,e,p}]}] */
@@ -1460,7 +1465,7 @@
         const ende = t.status === 'fertig';
         const schritte = arena ? (() => { const s = [5, 10, 15, 20, 30, 60, 120].find(x => max / x <= 8) || max / 8, l = []; for (let x = s; x < max - s * 0.3; x += s) l.push(x); l.push(max); return l; })() : Array.from({ length: max }, (_, i) => i + 1);
         return {
-            id: t.uid, name: t.name, beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte,
+            id: t.uid, name: t.name, takt: arena ? 'Minute für Minute' : 'Runde für Runde', beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte,
             dauer: arena ? 22 : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, Math.min(...personen.flatMap(q => q.ev.map(x => x.t))) - max * 0.03) : 0.7,
             gross: x => arena ? Math.min(Math.ceil(max), Math.ceil(x - 1e-6)) + '′' : String(Math.min(max, Math.max(1, Math.floor(x + 1e-6)))),
             klein: x => ende && x >= max - 1e-6 ? 'Endstand' : arena ? 'Minute' : 'Runde',
@@ -1506,7 +1511,7 @@
             return ordne(personen.map(q => { const p = q.punkte.filter(y => y.t <= k), ev = q.ev.filter(y => y.t <= k); return { q, n: p.length, siege: ev.filter(y => y.e === 'S').length, w: p.reduce((a, y) => a + y.p, 0) }; }).filter(e => e.n), mass);
         };
         return {
-            id: 'serie', name: 'Ganze Serie', beendet: true, personen, max: l.length, genau: true, schritte: l.map((_, i) => i + 1),
+            id: 'serie', name: 'Ganze Serie', takt: 'von Turnier zu Turnier', beendet: true, personen, max: l.length, genau: true, schritte: l.map((_, i) => i + 1),
             masse: (cfg.wertung ? ['gesamt'] : []).concat('punkte', 'siege', 'partien', 'quote'), dauer: Math.max(7, l.length * 3), anfang: 0.02,
             gross: x => '#' + l[nr(x) - 1].nr, klein: x => l[nr(x) - 1].name, schritt: x => '#' + l[x - 1].nr, satz: x => 'Turnier ' + l[nr(x) - 1].nr,
             stand(x, mass) {
@@ -1549,8 +1554,8 @@
         const wurzel = document.createElement('button'), schluss = m.stand(m.max, m.masse[0]), a = schluss[0], b = schluss[1], ab = b ? a.w - b.w : 0;
         wurzel.type = 'button'; wurzel.className = 'zr-verweis ot-r-verweis'; wurzel.dataset.otRennenAuf = m.id;
         const wie = m.id === 'serie' ? ' führt mit ' : ' gewann mit ';
-        wurzel.innerHTML = '<span class="zr-verweis-text"><b>Das Rennen</b><small>' + (!b ? 'Spiel den Verlauf ab.' : ab > 0 ? esc(a.q.name) + wie + pkt(ab) + (ab <= 1 ? ' Punkt' : ' Punkten') + ' Vorsprung auf ' + esc(b.q.name) + '. Schau, wie es dazu kam!' : esc(a.q.name) + ' und ' + esc(b.q.name) + ' liegen punktgleich vorne. Schau, wie es dazu kam!')
-            + '</small><span class="zr-verweis-knopf"><i>▶</i> Rennen starten</span></span><span class="zr-mini" aria-hidden="true"><b></b></span>';
+        wurzel.innerHTML = '<span class="zr-verweis-text"><b>' + rennTitel(m) + '</b><small>' + (!b ? 'Spiel den Verlauf ab.' : ab > 0 ? esc(a.q.name) + wie + pkt(ab) + (ab <= 1 ? ' Punkt' : ' Punkten') + ' Vorsprung auf ' + esc(b.q.name) + '. Schau, wie es dazu kam!' : esc(a.q.name) + ' und ' + esc(b.q.name) + ' liegen punktgleich vorne. Schau, wie es dazu kam!')
+            + '</small><span class="zr-verweis-knopf"><i>▶</i> Zeitraffer starten</span></span><span class="zr-mini" aria-hidden="true"><b></b></span>';
         const feld = wurzel.querySelector('.zr-mini'), reihen = new Map(), BILDER = m.id === 'serie' ? Math.min(14, m.max * 3) : 14, ORTE = 3;
         function zeige(i) {
             const t = m.max * i / BILDER, st = m.stand(t, m.masse[0]).filter(e => e.w > 0).slice(0, ORTE), da = new Set(st.map(e => e.q.key));
@@ -1577,7 +1582,7 @@
     function RennTafel(waehlen) {
         const wurzel = document.createElement('section');
         wurzel.className = 'zeitreise ot-rennen';
-        wurzel.setAttribute('aria-label', 'Rennen');
+        wurzel.setAttribute('aria-label', 'Zeitraffer');
         const z = { m: null, t: 0, mass: 'punkte', ansicht: 'rennen', spielt: false, tempo: 1, folge: '' };
         let optionen = [], takt = 0, letzte = 0, sprung = true, max = 1, bremse = 0, vorne = '', regent = [], stand1 = '', ton = new Map(), breite1 = 0;
         const gelaufen = new Set();   // je Turnier nur einmal von selbst
@@ -1593,10 +1598,10 @@
         function bauen() {
             const m = z.m, schalter = (k, l) => '<button type="button" data-r-ansicht="' + k + '" class="' + (z.ansicht === k ? 'aktiv' : '') + '" aria-pressed="' + (z.ansicht === k) + '">' + l + '</button>';
             balken.clear(); sprung = true; stand1 = '';
-            wurzel.innerHTML = '<div class="ot-r-kopf"><h3 class="ot-mittel">' + (z.ansicht === 'rennen' ? 'Das Rennen' : 'Platz im Verlauf') + '</h3>'
-                + (m.schritte.length > 1 ? '<div class="zr-schalter" role="group" aria-label="Darstellung">' + schalter('rennen', 'Rennen') + schalter('platz', 'Platzverlauf') + '</div>' : '')
+            wurzel.innerHTML = '<div class="ot-r-kopf"><div style="flex:1 1 17rem;min-width:0"><h3 class="ot-mittel">' + rennTitel(m) + '</h3><small>' + esc(rennZeile(m, z.mass)) + '</small></div>'
+                + (m.schritte.length > 1 ? '<div class="zr-schalter" role="group" aria-label="Darstellung">' + schalter('rennen', 'Balken') + schalter('platz', 'Platzverlauf') + '</div>' : '')
                 + (optionen.length > 1 ? '<label class="zr-wahl"><span>Zeige</span><select data-r="wahl">' + optionen.map(o => '<option value="' + esc(o.id) + '"' + (o.id === m.id ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('') + '</select></label>' : '') + '</div>'
-                + '<div class="zr-werte" role="group" aria-label="Worum geht es?">' + m.masse.map(k => '<button type="button" class="ot-pille' + (k === z.mass ? ' aktiv' : '') + '" data-r-mass="' + k + '" aria-pressed="' + (k === z.mass) + '">' + MASSE[k][0] + '</button>').join('') + '</div>'
+                + '<div class="zr-werte" role="group" aria-label="Worum geht es?">' + m.masse.map(k => '<button type="button" class="ot-pille' + (k === z.mass ? ' aktiv' : '') + '" data-r-mass="' + k + '" aria-pressed="' + (k === z.mass) + '">' + massName(m, k) + '</button>').join('') + '</div>'
                 + '<div class="zr-buehne glass-card">' + (z.ansicht === 'rennen'
                     ? '<div class="zr-jahr" aria-hidden="true"><b></b><small></small></div><div class="zr-bahn ' + (z.mass === 'gesamt' ? 'punkte' : z.mass) + '" data-r="bahn"></div><p class="zr-leer" hidden>Gleich geht es los …</p><div class="zr-moment" data-r="moment" aria-hidden="true"></div>'
                     : '<div data-r="platz"></div>') + '</div>'
@@ -1631,7 +1636,7 @@
             const p = wurzel.querySelector('[data-r-knopf="play"]'), r = teil('regler'), t = wurzel.querySelector('[data-r-knopf="tempo"]');
             if (!p) return;
             p.textContent = z.spielt ? '❚❚' : '▶'; p.classList.toggle('laeuft', z.spielt); p.classList.toggle('ruft', !z.spielt && !ruhig());
-            p.setAttribute('aria-label', z.spielt ? 'Anhalten' : z.t >= z.m.max ? 'Rennen von vorne starten' : 'Weiterspielen');
+            p.setAttribute('aria-label', z.spielt ? 'Anhalten' : z.t >= z.m.max ? 'Zeitraffer von vorne starten' : 'Weiterspielen');
             t.textContent = String(z.tempo).replace('.', ',') + '×'; t.setAttribute('aria-label', 'Tempo ' + t.textContent + ', ändern');
             r.value = z.t; r.style.setProperty('--fuell', z.t / z.m.max * 100 + '%'); r.setAttribute('aria-valuetext', z.m.satz(z.t));
         }

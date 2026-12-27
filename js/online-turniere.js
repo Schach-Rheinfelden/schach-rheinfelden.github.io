@@ -500,6 +500,47 @@
         });
     }
 
+    /* ═══════════════════════════════════════════════════════════════════
+       EROEFFNUNGSNAMEN AUF DEUTSCH
+       Lichess kennt sie nur englisch ("Sicilian Defense: Najdorf Variation").
+       Gelaeufige Namen stehen in der Liste, der Rest folgt Regeln
+       ("Najdorf Variation" -> "Najdorf-Variante"). Was keiner Regel folgt,
+       bleibt, wie es ist. Gesucht werden kann nach beiden Namen.
+       ═══════════════════════════════════════════════════════════════════ */
+    const NAMEN_DE = {
+        "Ruy Lopez": 'Spanische Partie', "Italian Game": 'Italienische Partie', "Scotch Game": 'Schottische Partie', "Vienna Game": 'Wiener Partie', "Russian Game": 'Russische Verteidigung', "Petrov's Defense": 'Russische Verteidigung',
+        "Four Knights Game": 'Vierspringerspiel', "Three Knights Opening": 'Dreispringerspiel', "Two Knights Defense": 'Zweispringerspiel', "Bishop's Opening": 'Läuferspiel', "Center Game": 'Mittelgambit', "Center Game Accepted": 'Angenommenes Mittelgambit', "Danish Gambit": 'Nordisches Gambit', "Danish Gambit Accepted": 'Angenommenes Nordisches Gambit',
+        "King's Pawn Game": 'Königsbauernspiel', "King's Pawn Opening": 'Königsbauernspiel', "King's Knight Opening": 'Königsspringerspiel', "Queen's Pawn Game": 'Damenbauernspiel', "Queen's Pawn Opening": 'Damenbauernspiel',
+        "Queen's Gambit": 'Damengambit', "Queen's Gambit Accepted": 'Angenommenes Damengambit', "Queen's Gambit Declined": 'Abgelehntes Damengambit', "King's Gambit": 'Königsgambit', "King's Gambit Accepted": 'Angenommenes Königsgambit', "King's Gambit Declined": 'Abgelehntes Königsgambit',
+        "Sicilian Defense": 'Sizilianische Verteidigung', "Slav Defense": 'Slawische Verteidigung', "Semi-Slav Defense": 'Halbslawische Verteidigung', "Dutch Defense": 'Holländische Verteidigung', "Alekhine Defense": 'Aljechin-Verteidigung', "Grünfeld Defense": 'Grünfeld-Indische Verteidigung',
+        "King's Indian Defense": 'Königsindische Verteidigung', "King's Indian Attack": 'Königsindischer Angriff', "Queen's Indian Defense": 'Damenindische Verteidigung', "Pseudo Queen's Indian Defense": 'Pseudo-Damenindische Verteidigung', "Nimzo-Indian Defense": 'Nimzoindische Verteidigung', "Bogo-Indian Defense": 'Bogoindische Verteidigung', "Old Indian Defense": 'Altindische Verteidigung', "East Indian Defense": 'Ostindische Verteidigung',
+        "Benko Gambit": 'Wolga-Gambit', "Benko Gambit Accepted": 'Angenommenes Wolga-Gambit', "Benko Gambit Declined": 'Abgelehntes Wolga-Gambit', "Catalan Opening": 'Katalanische Eröffnung', "Polish Opening": 'Sokolski-Eröffnung', "Latvian Gambit": 'Lettisches Gambit', "Elephant Gambit": 'Elefantengambit', "Semi-Tarrasch Defense": 'Halb-Tarrasch-Verteidigung', "Rat Defense": 'Ratten-Verteidigung', "Lion Defense": 'Löwen-Verteidigung', "Hippopotamus Defense": 'Nilpferd-Verteidigung',
+        "Main Line": 'Hauptvariante', "Exchange Variation": 'Abtauschvariante', "Advance Variation": 'Vorstossvariante', "Dragon Variation": 'Drachenvariante', "Accelerated Dragon": 'Beschleunigter Drache', "Accelerated Dragon Variation": 'Beschleunigte Drachenvariante', "Hyperaccelerated Dragon": 'Hyperbeschleunigter Drache', "Hyperaccelerated Pterodactyl": 'Hyperbeschleunigter Pterodaktylus', "Open": 'Offen', "Closed": 'Geschlossen', "Symmetrical Variation": 'Symmetrievariante', "Symmetrical Defense": 'Symmetrische Verteidigung', "Four Knights Variation": 'Vierspringervariante', "Two Knights Variation": 'Zweispringervariante', "Two Knights Attack": 'Zweispringerangriff', "Three Knights Variation": 'Dreispringervariante',
+        "Fried Liver Attack": 'Fegatello-Angriff', "Anti-Fried Liver Defense": 'Anti-Fegatello-Verteidigung', "Knight Attack": 'Springerangriff', "Knight Variation": 'Springervariante', "King's Knight Variation": 'Königsspringer-Variante', "Queen's Knight Variation": 'Damenspringer-Variante', "Bishop's Gambit": 'Läufergambit', "King's Knight's Gambit": 'Springergambit', "Bishop Attack": 'Läuferangriff', "Queen's Bishop Attack": 'Damenläufer-Angriff', "Pin Variation": 'Fesselungsvariante', "Quiet Variation": 'Ruhige Variante', "Center Attack": 'Zentrumsangriff', "Center Variation": 'Zentrumsvariante', "Central Variation": 'Zentrumsvariante', "Fianchetto Variation": 'Fianchetto-Variante', "Wing Gambit": 'Flügelgambit', "Mainline": 'Hauptvariante', "Old Sicilian": 'Altsizilianisch', "Reversed Sicilian": 'Sizilianisch im Anzug', "Poisoned Pawn Variation": 'Variante mit dem vergifteten Bauern', "King's English Variation": 'Königsenglisch', "Anglo-Indian Defense": 'Anglo-Indische Verteidigung', "Queen Trade Variation": 'Damentausch-Variante', "Normal Defense": 'Normale Verteidigung', "Giuoco Piano": 'Giuoco Piano', "Declined": 'Abgelehnt', "Accepted": 'Angenommen', "Exchange": 'Abtausch', "Double Fianchetto Attack": 'Doppelfianchetto-Angriff', "Closed Variation": 'Geschlossene Variante'
+    };
+    const BEIWORT = {
+        Classical: 'Klassisch', Modern: 'Modern', Old: 'Alt', Open: 'Offen', Closed: 'Geschlossen', Accelerated: 'Beschleunigt', Hyperaccelerated: 'Hyperbeschleunigt', Delayed: 'Verzögert', Deferred: 'Verzögert', Normal: 'Normal', Orthodox: 'Orthodox', Symmetrical: 'Symmetrisch', Traditional: 'Traditionell', Positional: 'Positionell', Improved: 'Verbessert', Reversed: 'Umgekehrt', Romantic: 'Romantisch', Quiet: 'Ruhig', Central: 'Zentral',
+        Sicilian: 'Sizilianisch', French: 'Französisch', Spanish: 'Spanisch', Italian: 'Italienisch', English: 'Englisch', Scandinavian: 'Skandinavisch', Dutch: 'Holländisch', Slav: 'Slawisch', Indian: 'Indisch', Russian: 'Russisch', Polish: 'Polnisch', Hungarian: 'Ungarisch', Czech: 'Tschechisch', Swedish: 'Schwedisch', Danish: 'Dänisch', Norwegian: 'Norwegisch', Yugoslav: 'Jugoslawisch', Romanian: 'Rumänisch', Bulgarian: 'Bulgarisch', American: 'Amerikanisch', Austrian: 'Österreichisch', Portuguese: 'Portugiesisch', Scotch: 'Schottisch', Chinese: 'Chinesisch', Catalan: 'Katalanisch', Mexican: 'Mexikanisch', Baltic: 'Baltisch', Finnish: 'Finnisch', German: 'Deutsch', Lithuanian: 'Litauisch', Icelandic: 'Isländisch',
+        Berlin: 'Berliner', Vienna: 'Wiener', London: 'Londoner', Budapest: 'Budapester', Moscow: 'Moskauer', Leningrad: 'Leningrader', Prague: 'Prager', Paris: 'Pariser', Belgrade: 'Belgrader', Amsterdam: 'Amsterdamer', Scheveningen: 'Scheveninger', Hamburg: 'Hamburger', Leipzig: 'Leipziger', Stockholm: 'Stockholmer', Argentine: 'Argentinisch', Riga: 'Rigaer', Dresden: 'Dresdner'
+    };
+    // Hauptwort -> [deutsch, Endung des Beiworts]
+    const HAUPTWORT = { Variation: ['Variante', 'e'], Line: ['Variante', 'e'], Defense: ['Verteidigung', 'e'], Defence: ['Verteidigung', 'e'], Opening: ['Eröffnung', 'e'], Game: ['Partie', 'e'], Attack: ['Angriff', 'er'], Counterattack: ['Gegenangriff', 'er'], Formation: ['Aufbau', 'er'], Setup: ['Aufbau', 'er'], System: ['System', 'es'], Gambit: ['Gambit', 'es'], Countergambit: ['Gegengambit', 'es'], Trap: ['Falle', 'e'] };
+    function namensteilDeutsch(s) {
+        if (NAMEN_DE[s]) return NAMEN_DE[s];
+        s = s.replace(/ Complex\b/, '');
+        const m = s.match(/^(?:(.+?) )??([A-Z][a-z]+)(?: (Accepted|Declined))?$/), h = m && HAUPTWORT[m[2]];
+        if (!h) return s.replace(/^with /, 'mit ');
+        const beugen = b => /er$/.test(b) ? b : b + h[1], vorne = [], rest = (m[1] || '').split(' ').filter(Boolean);
+        if (m[3]) vorne.push(beugen(m[3] === 'Accepted' ? 'Angenommen' : 'Abgelehnt'));
+        while (rest.length && BEIWORT[rest[0]]) { const b = BEIWORT[rest.shift()]; vorne.push(/er$/.test(b) ? b : vorne.length ? beugen(b).toLowerCase() : beugen(b)); }
+        const FIGUR = { Bishop: 'Läufer', Bishops: 'Läufer', Knight: 'Springer', Knights: 'Springer', Rook: 'Turm', Pawn: 'Bauern', Pawns: 'Bauern', Center: 'Zentrums', Queen: 'Damen', King: 'Königs' };
+        const name = rest.map(w => FIGUR[w] || w).join('-').replace(/^(King's|Queen's)-(Läufer|Springer|Turm|Bauern)/, (_, k, x) => (k[0] === 'K' ? 'Königs' : 'Damen') + x.toLowerCase()).replace(/^King's/, 'Königs').replace(/^Queen's/, 'Damen').replace(/['’]s\b/g, '').replace(/['’]$/, '');
+        return vorne.concat(name ? name + '-' + h[0] : h[0]).join(' ');
+    }
+    const eroeffnungDeutsch = name => String(name || '').split(': ').map(t => t.split(', ').map(namensteilDeutsch).join(', ')).join(': ');
+    /** Zuege in deutscher Notation (S = Springer, L = Laeufer ...), nur fuer die Anzeige. */
+    const sanDeutsch = san => String(san || '').replace(/^[KQRBN]/, b => ({ K: 'K', Q: 'D', R: 'T', B: 'L', N: 'S' }[b])).replace(/=([QRBN])/, (_, b) => '=' + { Q: 'D', R: 'T', B: 'L', N: 'S' }[b]);
+
     function partieNormalisieren(g, t) {
         if (IGNORIERT.has(g.status)) return null;
         const w = g.players && g.players.white || {}, s = g.players && g.players.black || {};
@@ -522,7 +563,7 @@
             startFen: g.initialFen && g.initialFen !== 'startpos' ? g.initialFen : null,
             white: { name: nameVon(w), key: schluessel(nameVon(w)), titel: (w.user && w.user.title) || '', rating: wR, diff: typeof w.ratingDiff === 'number' ? w.ratingDiff : null },
             black: { name: nameVon(s), key: schluessel(nameVon(s)), titel: (s.user && s.user.title) || '', rating: sR, diff: typeof s.ratingDiff === 'number' ? s.ratingDiff : null },
-            eco: (g.opening && g.opening.eco) || '–', eroeffnung: (g.opening && g.opening.name) || '',
+            eco: (g.opening && g.opening.eco) || '–', eroeffnung: eroeffnungDeutsch(g.opening && g.opening.name), eroeffnungEn: (g.opening && g.opening.name) || '',
             genau: { white: genau(w), black: genau(s) }, berserk: { white: !!w.berserk, black: !!s.berserk },
             uhr: { white: uhr[0], black: uhr[1] }, dauer: ende > g.createdAt ? ende - g.createdAt : 0,
             runde: null, turnier: t.name, tid: t.id
@@ -971,8 +1012,8 @@
             for (let i = 0; i < r.zuege.length; i += 2) {
                 const ok = n => n <= r.gelesen;
                 z += '<div class="ot-zugpaar"><span>' + (i / 2 + 1) + '.</span>'
-                    + '<button type="button" data-ot-ply="' + (i + 1) + '"' + (ok(i + 1) ? '' : ' disabled') + '>' + esc(r.zuege[i]) + '</button>'
-                    + (r.zuege[i + 1] ? '<button type="button" data-ot-ply="' + (i + 2) + '"' + (ok(i + 2) ? '' : ' disabled') + '>' + esc(r.zuege[i + 1]) + '</button>' : '<span></span>')
+                    + '<button type="button" data-ot-ply="' + (i + 1) + '"' + (ok(i + 1) ? '' : ' disabled') + '>' + esc(sanDeutsch(r.zuege[i])) + '</button>'
+                    + (r.zuege[i + 1] ? '<button type="button" data-ot-ply="' + (i + 2) + '"' + (ok(i + 2) ? '' : ' disabled') + '>' + esc(sanDeutsch(r.zuege[i + 1])) + '</button>' : '<span></span>')
                     + '</div>';
             }
             $('ot-zuege').innerHTML = z;
@@ -1074,6 +1115,9 @@
     const SYMBOL = {};
     Object.entries({
         kalender: 'M8 3v4M16 3v4M4 10h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z',
+        pokal: 'M8 4h8v5a4 4 0 01-8 0V4zM8 5H4v1a4 4 0 004 4M16 5h4v1a4 4 0 01-4 4M12 13v4M8 20h8M9 20c0-2 1-3 3-3s3 1 3 3',
+        personen: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20v-1a5 5 0 015-5h2a5 5 0 015 5v1M16 4.3a3.5 3.5 0 010 6.4M18 14.4a5 5 0 013 4.6v1',
+        balken: 'M5 20v-9M12 20V4M19 20v-6',
         teilen: 'M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5',
         bild: 'M4 16l4.6-4.6a2 2 0 012.8 0L16 16m-2-2l1.6-1.6a2 2 0 012.8 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z'
     }).forEach(([k, d]) => { SYMBOL[k] = '<svg class="ot-symbol" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; });
@@ -1416,7 +1460,7 @@
         const ende = t.status === 'fertig';
         const schritte = arena ? (() => { const s = [5, 10, 15, 20, 30, 60, 120].find(x => max / x <= 8) || max / 8, l = []; for (let x = s; x < max - s * 0.3; x += s) l.push(x); l.push(max); return l; })() : Array.from({ length: max }, (_, i) => i + 1);
         return {
-            id: t.uid, name: t.name, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte,
+            id: t.uid, name: t.name, beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte,
             dauer: arena ? 22 : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, Math.min(...personen.flatMap(q => q.ev.map(x => x.t))) - max * 0.03) : 0.7,
             gross: x => arena ? Math.min(Math.ceil(max), Math.ceil(x - 1e-6)) + '′' : String(Math.min(max, Math.max(1, Math.floor(x + 1e-6)))),
             klein: x => ende && x >= max - 1e-6 ? 'Endstand' : arena ? 'Minute' : 'Runde',
@@ -1455,16 +1499,22 @@
         })));
         const personen = Array.from(pers.values()), je = new Map();
         const gesamt = k => { if (!je.has(k)) je.set(k, k < 1 ? [] : gesamtwertung(l.slice(0, k), cfg, 'platz', streich).zeilen.map(r => ({ q: pers.get(r.key), w: r.summe, rang: r.rang, n: r.teil, siege: r.siege }))); return je.get(k); };
-        const nr = x => Math.min(l.length, Math.max(1, Math.floor(x + 1e-6)));
+        const nr = x => Math.min(l.length, Math.max(1, Math.ceil(x - 1e-6)));
+        const nach = (k, mass) => {
+            if (mass === 'gesamt') return gesamt(k).slice();
+            if (mass !== 'punkte') return standAusEreignissen(personen, k, mass);
+            return ordne(personen.map(q => { const p = q.punkte.filter(y => y.t <= k), ev = q.ev.filter(y => y.t <= k); return { q, n: p.length, siege: ev.filter(y => y.e === 'S').length, w: p.reduce((a, y) => a + y.p, 0) }; }).filter(e => e.n), mass);
+        };
         return {
-            id: 'serie', name: 'Ganze Serie', personen, max: l.length, genau: true, schritte: l.map((_, i) => i + 1),
-            masse: (cfg.wertung ? ['gesamt'] : []).concat('punkte', 'siege', 'partien', 'quote'), dauer: Math.max(6, l.length * 2.4), anfang: 0.7,
+            id: 'serie', name: 'Ganze Serie', beendet: true, personen, max: l.length, genau: true, schritte: l.map((_, i) => i + 1),
+            masse: (cfg.wertung ? ['gesamt'] : []).concat('punkte', 'siege', 'partien', 'quote'), dauer: Math.max(7, l.length * 3), anfang: 0.02,
             gross: x => '#' + l[nr(x) - 1].nr, klein: x => l[nr(x) - 1].name, schritt: x => '#' + l[x - 1].nr, satz: x => 'Turnier ' + l[nr(x) - 1].nr,
             stand(x, mass) {
-                const k = Math.floor(x + 1e-6);
-                if (mass === 'gesamt') return gesamt(k).slice();
-                if (mass !== 'punkte') return standAusEreignissen(personen, k, mass);
-                return ordne(personen.map(q => { const p = q.punkte.filter(y => y.t <= k), ev = q.ev.filter(y => y.t <= k); return { q, n: p.length, siege: ev.filter(y => y.e === 'S').length, w: p.reduce((a, y) => a + y.p, 0) }; }).filter(e => e.n), mass);
+                const k = Math.floor(x + 1e-6), f = x - k;
+                if (f < 1e-3 || k >= l.length) return nach(k, mass);
+                // Zwischen zwei Turnieren wachsen die Balken gleichmaessig weiter - sonst springt das Rennen.
+                const vor = new Map(nach(k, mass).map(e => [e.q.key, e.w]));
+                return ordne(nach(k + 1, mass).map(e => { const a = vor.has(e.q.key) ? vor.get(e.q.key) : mass === 'quote' ? e.w : 0; return Object.assign({}, e, { w: a + (e.w - a) * f, zwischen: true }); }), mass);
             },
             ticker: () => []
         };
@@ -1491,6 +1541,38 @@
             + m.schritte.map((s, i) => '<text class="ot-r-schritt' + (i === spalte ? ' an' : '') + '" data-r-schritt="' + s + '" x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(m.schritt(s)) + '</text>').join('') + '</svg>';
     }
 
+    /**
+     * Einladung zum Rennen mit einem kleinen, echten Rennen der drei Besten (wie auf der
+     * Bestenliste). Laeuft zweimal, dann bleibt der Schlussstand stehen.
+     */
+    function RennVerweis(m) {
+        const wurzel = document.createElement('button'), schluss = m.stand(m.max, m.masse[0]), a = schluss[0], b = schluss[1], ab = b ? a.w - b.w : 0;
+        wurzel.type = 'button'; wurzel.className = 'zr-verweis ot-r-verweis'; wurzel.dataset.otRennenAuf = m.id;
+        const wie = m.id === 'serie' ? ' führt mit ' : ' gewann mit ';
+        wurzel.innerHTML = '<span class="zr-verweis-text"><b>Das Rennen</b><small>' + (!b ? 'Spiel den Verlauf ab.' : ab > 0 ? esc(a.q.name) + wie + pkt(ab) + (ab <= 1 ? ' Punkt' : ' Punkten') + ' Vorsprung auf ' + esc(b.q.name) + '. Schau, wie es dazu kam!' : esc(a.q.name) + ' und ' + esc(b.q.name) + ' liegen punktgleich vorne. Schau, wie es dazu kam!')
+            + '</small><span class="zr-verweis-knopf"><i>▶</i> Rennen starten</span></span><span class="zr-mini" aria-hidden="true"><b></b></span>';
+        const feld = wurzel.querySelector('.zr-mini'), reihen = new Map(), BILDER = m.id === 'serie' ? Math.min(14, m.max * 3) : 14, ORTE = 3;
+        function zeige(i) {
+            const t = m.max * i / BILDER, st = m.stand(t, m.masse[0]).filter(e => e.w > 0).slice(0, ORTE), da = new Set(st.map(e => e.q.key));
+            feld.firstChild.textContent = m.gross(t);
+            st.forEach((e, platz) => {
+                let r = reihen.get(e.q.key);
+                if (!r) { r = document.createElement('span'); r.innerHTML = '<i></i><em>' + esc(e.q.name) + '</em>'; r.style.setProperty('--y', ORTE); feld.appendChild(r); reihen.set(e.q.key, r); r.getBoundingClientRect(); }
+                r.style.setProperty('--y', platz); r.style.setProperty('--w', (e.w / st[0].w).toFixed(3)); r.className = platz ? '' : 'erster';
+            });
+            reihen.forEach((r, k) => { if (!da.has(k)) { r.className = 'weg'; r.style.setProperty('--y', ORTE); r.style.setProperty('--w', 0); } });
+        }
+        zeige(BILDER);
+        let laeufe = 0, i = 0;
+        const weiter = () => {
+            if (!wurzel.isConnected) { laeufe = 0; return; }      // beim naechsten Zeigen von vorne
+            zeige(i);
+            if (i++ < BILDER) setTimeout(weiter, 480); else if (++laeufe < 2) { i = 0; setTimeout(weiter, 2600); }
+        };
+        if (!ruhig() && typeof IntersectionObserver !== 'undefined') new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); i = 0; setTimeout(weiter, 500); } }, { threshold: 0.5 }).observe(wurzel);
+        return wurzel;
+    }
+
     /** Die Tafel selbst. Ein Element, das beim Neuzeichnen der Seite erhalten bleibt. */
     function RennTafel(waehlen) {
         const wurzel = document.createElement('section');
@@ -1498,6 +1580,7 @@
         wurzel.setAttribute('aria-label', 'Rennen');
         const z = { m: null, t: 0, mass: 'punkte', ansicht: 'rennen', spielt: false, tempo: 1, folge: '' };
         let optionen = [], takt = 0, letzte = 0, sprung = true, max = 1, bremse = 0, vorne = '', regent = [], stand1 = '', ton = new Map(), breite1 = 0;
+        const gelaufen = new Set();   // je Turnier nur einmal von selbst
         const balken = new Map(), teil = k => wurzel.querySelector('[data-r="' + k + '"]'), eng = () => wurzel.clientWidth > 0 && wurzel.clientWidth < 560;
         const farbe = k => 'hsl(' + (ton.get(k) || 0) + ' 58% 42%)';
         const kopf = (q, g) => {
@@ -1505,7 +1588,7 @@
             const b = (teile.length > 1 ? teile[0][0] + teile[1][0] : (teile[0] || q.name).slice(0, 2)).toUpperCase();
             return '<span class="bl-avatar bl-avatar-leer" style="width:' + g + 'px;height:' + g + 'px;font-size:' + Math.round(g * 0.4) + 'px">' + esc(b) + '</span>';
         };
-        const wertText = e => z.mass === 'quote' ? (Math.round(e.w * 10) / 10).toFixed(1).replace('.', ',') + ' %' : pkt(e.w);
+        const wertText = e => z.mass === 'quote' ? (Math.round(e.w * 10) / 10).toFixed(1).replace('.', ',') + ' %' : pkt(e.zwischen ? Math.round(e.w) : e.w);
 
         function bauen() {
             const m = z.m, schalter = (k, l) => '<button type="button" data-r-ansicht="' + k + '" class="' + (z.ansicht === k ? 'aktiv' : '') + '" aria-pressed="' + (z.ansicht === k) + '">' + l + '</button>';
@@ -1523,6 +1606,7 @@
                 + '<p class="zr-regent-text">Der farbige Streifen zeigt, wer vorne lag. Antippen springt dorthin.' + (m.genau ? '' : ' Zwischenstände sind hier näherungsweise, der Endstand stimmt.') + '</p></div>'
                 + '<ul class="ot-r-ticker" data-r="ticker" aria-live="off"></ul>';
             fuehrung(); pult(); male(0);
+            if (kommtInsBild) { kommtInsBild.disconnect(); kommtInsBild.observe(wurzel.querySelector('.zr-buehne')); }
         }
         function marken() {
             const m = z.m, l = m.schritte.filter((s, i) => m.schritte.length <= 9 || i % 2 || i === m.schritte.length - 1);
@@ -1546,7 +1630,7 @@
         function pult() {
             const p = wurzel.querySelector('[data-r-knopf="play"]'), r = teil('regler'), t = wurzel.querySelector('[data-r-knopf="tempo"]');
             if (!p) return;
-            p.textContent = z.spielt ? '❚❚' : '▶'; p.classList.toggle('laeuft', z.spielt);
+            p.textContent = z.spielt ? '❚❚' : '▶'; p.classList.toggle('laeuft', z.spielt); p.classList.toggle('ruft', !z.spielt && !ruhig());
             p.setAttribute('aria-label', z.spielt ? 'Anhalten' : z.t >= z.m.max ? 'Rennen von vorne starten' : 'Weiterspielen');
             t.textContent = String(z.tempo).replace('.', ',') + '×'; t.setAttribute('aria-label', 'Tempo ' + t.textContent + ', ändern');
             r.value = z.t; r.style.setProperty('--fuell', z.t / z.m.max * 100 + '%'); r.setAttribute('aria-valuetext', z.m.satz(z.t));
@@ -1637,13 +1721,25 @@
             if (z.spielt || !ruht) an(); else letzte = 0;
         }
         const an = () => { if (!takt) takt = requestAnimationFrame(bild); };
-        function springe(t) { z.spielt = false; z.t = Math.max(0, Math.min(z.m.max, t)); pult(); an(); }
+        function starten() {
+            gelaufen.add(z.m.id);
+            if (z.t >= z.m.max) { z.t = z.m.anfang; sprung = true; }
+            const l = z.m.stand(z.t, z.mass); vorne = l[0] ? l[0].q.key : ''; bremse = 0; letzte = 0; z.spielt = true;
+            pult(); an();
+        }
+        /** Kommt das Rennen ins Bild, laeuft es einmal von selbst los. Danach nur noch auf Knopfdruck. */
+        const kommtInsBild = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(e => {
+            if (!e.some(x => x.isIntersecting) || !z.m || gelaufen.has(z.m.id) || z.spielt || ruhig() || !z.m.beendet || z.ansicht !== 'rennen') return;
+            starten();
+        }, { threshold: 0.6 });
+        function springe(t) { gelaufen.add(z.m.id); z.spielt = false; z.t = Math.max(0, Math.min(z.m.max, t)); pult(); an(); }
         function neu() { z.spielt = false; bauen(); }
 
         wurzel.addEventListener('click', ev => {
             const k = ev.target.closest('button, [data-r-person], [data-r-schritt]');
             if (!k) return;
             const d = k.dataset;
+            if (d.rAnsicht || d.rMass) gelaufen.add(z.m.id);
             if (d.rAnsicht) { z.ansicht = d.rAnsicht; neu(); }
             else if (d.rMass) { z.mass = d.rMass; neu(); }
             else if (d.rRegent !== undefined) springe(Number(d.rRegent));
@@ -1651,9 +1747,7 @@
             else if (d.rPerson) { z.folge = z.folge === d.rPerson ? '' : d.rPerson; an(); }
             else if (d.rKnopf === 'tempo') { z.tempo = { 1: 2, 2: 4, 4: 0.5, 0.5: 1 }[z.tempo]; pult(); }
             else if (d.rKnopf === 'play') {
-                if (z.spielt) z.spielt = false;
-                else { if (z.t >= z.m.max) { z.t = z.m.anfang; sprung = true; } const l = z.m.stand(z.t, z.mass); vorne = l[0] ? l[0].q.key : ''; bremse = 0; letzte = 0; z.spielt = true; }
-                pult(); an();
+                if (z.spielt) { z.spielt = false; pult(); an(); } else starten();
             }
         });
         wurzel.addEventListener('input', ev => { if (ev.target === teil('regler')) { z.spielt = false; z.t = Number(ev.target.value); pult(); an(); } });
@@ -1661,7 +1755,7 @@
         window.addEventListener('resize', () => { if (wurzel.isConnected && z.m && wurzel.clientWidth !== breite1) { breite1 = wurzel.clientWidth; sprung = true; an(); } });
 
         return {
-            el: wurzel, z, regent: () => regent,
+            el: wurzel, z, regent: () => regent, starten: () => { z.ansicht = 'rennen'; z.t = z.m.max; bauen(); starten(); },
             /** Neue Daten (oder ein anderes Turnier). Steht das Rennen am Schluss, bleibt es am Schluss. */
             setze(m, auswahl) {
                 const gleich = z.m && z.m.id === m.id, amEnde = !gleich || z.t >= z.m.max - 1e-6, bild1 = q => JSON.stringify([q.max, q.masse, q.personen.map(p => [p.key, p.ev.length, p.p && p.p.punkte])]);
@@ -1870,7 +1964,7 @@
         if (lebt) for (let i = 0; i < 26; i++) konfetti += '<i style="left:' + ((i * 37 + 11) % 100) + '%;--v:' + ((i * 53) % 90) / 100 + 's;--d:' + ((i * 29) % 60 - 30) + 'px;--f:' + ['#d4af37', '#f9d976', '#38bdf8', '#10b981', '#f8fafc'][i % 5] + '"></i>';
         return '<div class="ot-karte ot-podest' + (lebt ? ' lebt' : '') + '" style="--ab:-' + Math.round(seit) + 'ms">' + (konfetti ? '<div class="ot-konfetti" aria-hidden="true">' + konfetti + '</div>' : '')
             + '<div class="ot-podest-reihe">' + stufe(1) + stufe(0) + stufe(2) + '</div>'
-            + '<div class="ot-podest-fuss"><button type="button" class="ot-knopf" data-ot-tab="statistik"><span aria-hidden="true">▶</span> <span>Rennen ansehen</span></button><button type="button" class="ot-knopf" data-ot-podestbild>' + SYMBOL.bild + '<span>Als Bild teilen</span></button></div></div>';
+            + '<div class="ot-podest-fuss"><button type="button" class="ot-knopf" data-ot-podestbild>' + SYMBOL.bild + '<span>Als Bild teilen</span></button></div></div>';
     }
 
     async function podestbild(t, liste) {
@@ -2298,8 +2392,8 @@
             const haupt = z.bereich === 'turnier' ? 'turniere' : z.bereich;
             const chip = x => '<span class="ot-zahl-chip">' + x + '</span>';
             el.navi.hidden = einzel;
-            el.navi.innerHTML = einzel ? '' : [['gesamt', '🏆 Gesamtwertung', gewertete().length], ['turniere', '📅 Turniere', z.turniere.length], ['spieler', '👥 Spieler', alleSpielerKeys().size || (laedtNoch() ? '…' : 0)],
-                ['statistik', '📊 Statistik', null]]
+            el.navi.innerHTML = einzel ? '' : [['gesamt', SYMBOL.pokal + ' Gesamtwertung', gewertete().length], ['turniere', SYMBOL.kalender + ' Turniere', z.turniere.length], ['spieler', SYMBOL.personen + ' Spieler', alleSpielerKeys().size || (laedtNoch() ? '…' : 0)],
+                ['statistik', SYMBOL.balken + ' Serien-Statistik', null]]
                 .filter(([k]) => k === 'gesamt' ? cfg.wertung && serie().length : k !== 'statistik' || serie().some(t => t.status !== 'geplant'))
                 .map(([k, l, n]) => '<button type="button" class="ot-reiter' + (haupt === k ? ' aktiv' : '') + '" data-ot-bereich="' + k + '">' + l + (n == null ? '' : ' ' + chip(n)) + '</button>').join('');
 
@@ -2315,7 +2409,7 @@
                 + '<button type="button" class="ot-knopf ot-link-knopf" data-ot-link title="Direkten Link auf dieses Turnier kopieren">🔗 Link</button></div>')
                 + (t.status === 'geplant' ? '' : '<div class="ot-reiter-leiste ot-unterreiter">' + [['rangliste', t.status === 'fertig' ? 'Rückblick & Rangliste' : 'Rangliste', t.spieler ? t.spieler.length : t.spielerZahl],
                     ['kreuz', 'Kreuztabelle', t.spieler ? t.spieler.length : t.spielerZahl],
-                    ['partien', 'Partien & Paarungen', t.partien ? t.partien.length : (t.partienZahl || '…')], ['statistik', 'Statistik', null]]
+                    ['partien', 'Partien & Paarungen', t.partien ? t.partien.length : (t.partienZahl || '…')], ['statistik', 'Turnier-Statistik', null]]
                     .map(([k, l, n]) => '<button type="button" class="ot-reiter' + (z.tab === k ? ' aktiv' : '') + '" data-ot-tab="' + k + '">' + esc(l) + (n == null ? '' : ' ' + chip(n)) + '</button>').join('') + '</div>');
         }
         const zeichneSchalter = () => { zeichneHeld(); zeichneNavi(); };
@@ -2534,7 +2628,7 @@
                     + '<div class="ot-wdl-legende"><span>Weiss ' + pz(ws) + ' % (' + ws + ')</span><span>Remis ' + pz(rs) + ' % (' + rs + ')</span><span>Schwarz ' + pz(bs) + ' % (' + bs + ')</span></div>'
                     : fortschrittHTML(t, teil ? 'spieler' : 'partien')) + '</div></div>'
 
-                + (t.status === 'fertig' ? (teil ? '' : podestHtml(t, Date.now() - z.podestAb.get(t.uid)))
+                + (t.status === 'fertig' ? (teil ? '' : podestHtml(t, Date.now() - z.podestAb.get(t.uid)) + '<div data-ot-verweis></div>')
                     : spieler[0] ? '<div class="ot-kpis">' + kpi('Spitze', esc(spieler[0].name), 'Turnier läuft noch', 'data-ot-spieler="' + esc(spieler[0].key) + '"') + '</div>' : '')
                 + (hoehen.length ? '<h3 class="ot-mittel ot-hoehen-titel">Höhepunkte</h3>' + hoehepunktKarten(hoehen) : !da && !teil ? '<p class="ot-leer">Höhepunkte werden berechnet …</p>' : '')
 
@@ -2556,6 +2650,7 @@
                         + '<td class="r">' + (s ? (schnitt(s.gegner) || '–') : '…') + '</td></tr>';
                 }).join('') || '<tr><td colspan="8" class="ot-leer">Keine Spieler gefunden.</td></tr>')
                 + '</tbody></table></div>' + ohnePartieHtml(t) + '</div>';
+            verweisEinsetzen(() => turnierModell(t));
         }
         /** Angemeldete ohne eine einzige gespielte Partie: genannt, aber ohne Platz und Punkte. */
         function ohnePartieHtml(t) {
@@ -2564,6 +2659,18 @@
             return '<p class="ot-ohne-partie">' + (t.status === 'laeuft' ? 'Angemeldet, noch ohne Partie: ' : 'Angemeldet, aber nicht gespielt: ')
                 + (o.length > 20 ? o.length + ' Personen' : o.map(p => esc(p.name)).join(', ')) + '.'
                 + (t.status === 'laeuft' ? '' : ' Ohne Platz' + (cfg.wertung && !istWeitere(t) ? ' und ohne Punkte in der Gesamtwertung.' : '.')) + '</p>';
+        }
+
+        /** Einladung zum Rennen einsetzen. Das Element bleibt beim Neuzeichnen erhalten, damit es weiterlaeuft. */
+        const verweise = new Map();
+        function verweisEinsetzen(modell) {
+            const platz = el.ansicht.querySelector('[data-ot-verweis]');
+            if (!platz) return;
+            const m = modell();
+            if (!m || !m.beendet || m.personen.length < 2) { platz.remove(); return; }
+            const k = m.id + '|' + m.max + '|' + m.personen.map(q => q.ev.length).join();
+            if (!verweise.has(k)) verweise.set(k, RennVerweis(m));
+            platz.replaceWith(verweise.get(k));
         }
 
         /* ── Kreuztabelle ────────────────────────────────────────────── */
@@ -2658,7 +2765,7 @@
                 if (f.upset !== 'alle' && g.upset < Number(f.upset)) return false;
                 if (f.suche.trim()) {
                     const q = f.suche.trim().toLowerCase();
-                    if (![g.white.name, g.black.name, g.eco, g.eroeffnung, g.ende].join(' ').toLowerCase().includes(q)) return false;
+                    if (![g.white.name, g.black.name, g.eco, g.eroeffnung, g.eroeffnungEn, g.ende].join(' ').toLowerCase().includes(q)) return false;
                 }
                 return true;
             });
@@ -2735,7 +2842,7 @@
                 + '<div class="ot-kpis ot-st-kpis">' + stKpi('Partien', n, mitZahl(alle.length, 'Person', 'Personen') + (einTurnier ? '' : ', ' + mitZahl(turniere.length, 'Turnier', 'Turniere')))
                 + stKpi('Züge', zuege.toLocaleString('de-CH'), 'Ø ' + Math.round(zuege / n) + ' pro Partie')
                 + (dauer ? stKpi('Zeit am Brett', dauerText(dauer), 'Ø ' + dauerText(dauer / mitDauer.length) + ' pro Partie') : '')
-                + '<div class="ot-kpi ot-st-farben"><small>Weiss oder Schwarz?</small>' + farbBalken(w, s, n) + '<span>Weiss ' + pz(w) + ' % · Remis ' + pz(n - w - s) + ' % · Schwarz ' + pz(s) + ' %</span></div></div>'
+                + '<div class="ot-kpi ot-st-farben"><small>Weiss oder Schwarz?</small>' + farbBalken(w, s, n) + '<span>Weiss ' + pz(w) + ' % · Remis ' + pz(n - w - s) + ' % · Schwarz ' + pz(s) + ' %</span></div></div>'
                 + '<div data-ot-rennplatz></div>'
                 + (rek.length ? '<h3 class="ot-mittel ot-hoehen-titel">Rekorde</h3>' + hoehepunktKarten(rek, feld) : '')
                 + personenTabelle(alle, feld, analysiert.length > 0)
@@ -2919,7 +3026,9 @@
                 + '<div class="ot-fussleiste"><span>' + turniere.map(t => '#' + t.nr + ' = ' + esc(t.name) + ', ' + kurzDatum(t.start)).join(' · ') + '</span></div></div>';
             // Verlauf und Chancen brauchen alle Ranglisten - vorher waeren sie falsch.
             const zusatz = fehlt.length ? '' : (turniere.length > 1 ? '<div class="ot-karte"><h3 class="ot-mittel">Verlauf</h3><p>Platz nach jedem Turnier. Linie antippen, um jemanden hervorzuheben.</p><div data-ot-verlauf></div></div>' : '') + chancenHtml(zeilen, turniere.length);
-            el.ansicht.innerHTML = h + (zusatz ? '<div class="ot-zwei">' + zusatz + '</div>' : '');
+            el.ansicht.innerHTML = h + (fehlt.length ? '' : '<div data-ot-verweis></div>') + (zusatz ? '<div class="ot-zwei">' + zusatz + '</div>' : '');
+            // Ab zwei Turnieren die ganze Serie, vorher das eine Turnier.
+            verweisEinsetzen(() => serienModell(serie(), cfg, cfg.streich) || turnierModell(turniere[0]));
             const v = el.ansicht.querySelector('[data-ot-verlauf]');
             if (v) v.innerHTML = verlaufSvg(wertungsVerlauf(z.turniere, cfg, z.gpModus, z.gpStreich), zeilen, z.gpFokus || zeilen[0].key, v.clientWidth);
         }
@@ -3011,6 +3120,14 @@
             if (ber) { z.bereich = ber.dataset.otBereich; zeichne(); return; }
             const lw = x.closest('[data-ot-live]');
             if (lw) { z.liveWahl = lw.dataset.otLive; tafelNeu(); return; }
+            const ra = x.closest('[data-ot-rennen-auf]');
+            if (ra) {
+                if (z.bereich === 'turnier') z.tab = 'statistik'; else z.bereich = 'statistik';
+                z.rennWahl = ra.dataset.otRennenAuf;
+                zeichne();
+                if (rennTafel && rennTafel.el.isConnected) { rennTafel.el.scrollIntoView({ block: 'start', behavior: ruhig() ? 'auto' : 'smooth' }); rennTafel.starten(); }
+                return;
+            }
             const wahl = x.closest('[data-ot-wahl]');
             if (wahl) {
                 z.bereich = 'turnier'; z.aktiv = wahl.dataset.otWahl; z.tab = 'rangliste';
@@ -3454,7 +3571,7 @@
     }
 
     // Fuer Tests und fuer Seiten, die den Block erst spaeter einsetzen.
-    window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, personenStatistik, rekorde, arenaPunkte, turnierModell, serienModell, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
+    window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, personenStatistik, rekorde, eroeffnungDeutsch, arenaPunkte, turnierModell, serienModell, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
 
     // pages.csv laedt dieses Skript erst, NACHDEM der Inhalt eingesetzt ist.
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

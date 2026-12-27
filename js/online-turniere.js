@@ -61,7 +61,7 @@
  * sich kopieren (oder per Knopf "🔗 Link"):
  *     ?page=online-turniere&serie=960-series                 Serie
  *     ?page=online-turniere&serie=960-series&bereich=spieler  Bereich (gesamt|turniere|spieler)
- *     ?page=online-turniere&turnier=AbCd1234&reiter=partien   Turnier (+ rangliste|kreuz|partien)
+ *     ?page=online-turniere&turnier=AbCd1234&reiter=partien   Turnier (+ rangliste|kreuz|partien|statistik)
  *     …&turnier=AbCd1234&partie=XyZ98765&zug=24               eine Partie, Stellung nach Halbzug 24
  * "serie" ist der Name klein und mit Bindestrichen (oder data-id="…" am Block).
  * Die Zurueck-Taste des Browsers funktioniert dabei wie gewohnt.
@@ -98,8 +98,10 @@
     const API = 'https://lichess.org/api';
     const VORGABE_PUNKTE = [10, 8, 6, 5, 4, 3, 2, 1];
     const VORGABE_TEILNAHME = 1;
-    const CACHE_PRAEFIX = 'ot-v3:';
+    const CACHE_PRAEFIX = 'ot-v4:';
     const CACHE_DAUER = 3 * 24 * 3600 * 1000;      // siehe cacheLesen
+    const ANALYSE_NEU = 3 * 3600 * 1000;             // solange nicht alle Partien analysiert sind: frueher nachsehen
+    const PARTIEN_FELDER = '?moves=true&opening=true&clocks=true&evals=false&accuracy=true';
     const MAX_PARTIEN = 2000;                        // Obergrenze je Turnier
     const SWISS_LUECKE_MS = 20000;                   // neue Swiss-Runde ab dieser Pause
     const ANZEIGE_PARTIEN = 250;                     // Arena: so viele Partien je Seite
@@ -159,12 +161,14 @@
     /* Zwischenspeicher fuer ABGESCHLOSSENE Turniere, drei Tage lang. Ganz
        unveraenderlich sind auch sie nicht: Lichess entfernt Spieler mitunter
        nachtraeglich wegen Regelverstoss. Drei Tage spaeter zieht die Seite nach. */
-    function cacheLesen(k) {
+    function cacheLesen(k, dauer) {
         try {
             const e = JSON.parse(localStorage.getItem(CACHE_PRAEFIX + k) || 'null');
-            return e && e.zeit && Date.now() - e.zeit < CACHE_DAUER ? e.daten : null;
+            return e && e.zeit && Date.now() - e.zeit < (dauer ? dauer(e.daten) : CACHE_DAUER) ? e.daten : null;
         } catch (e) { return null; }
     }
+    // Eintraege frueherer Fassungen aufraeumen
+    try { Object.keys(localStorage).filter(k => /^ot-v[123]:/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* gesperrt */ }
     function cacheSchreiben(k, v) {
         try {
             const s = JSON.stringify({ zeit: Date.now(), daten: v });
@@ -509,6 +513,8 @@
         if (ergebnis === 'white' && wR && sR > wR) upset = sR - wR;
         if (ergebnis === 'black' && sR && wR > sR) upset = wR - sR;
         const zuege = typeof g.moves === 'string' ? g.moves.trim() : '';
+        const uhr = g.uhr || [restzeit(g.clocks, 0), restzeit(g.clocks, 1)], ende = Number(g.ende || g.lastMoveAt) || 0;
+        const genau = p => p.analysis && typeof p.analysis.accuracy === 'number' ? p.analysis.accuracy : null;
         const halbzuege = zuege ? zuege.split(/\s+/).length : 0;
         return {
             id: String(g.id), zeit: Number(g.createdAt) || 0, status: g.status, ende: ENDE[g.status] || 'Beendet',
@@ -517,7 +523,9 @@
             white: { name: nameVon(w), key: schluessel(nameVon(w)), titel: (w.user && w.user.title) || '', rating: wR, diff: typeof w.ratingDiff === 'number' ? w.ratingDiff : null },
             black: { name: nameVon(s), key: schluessel(nameVon(s)), titel: (s.user && s.user.title) || '', rating: sR, diff: typeof s.ratingDiff === 'number' ? s.ratingDiff : null },
             eco: (g.opening && g.opening.eco) || '–', eroeffnung: (g.opening && g.opening.name) || '',
-            runde: null, turnier: t.name
+            genau: { white: genau(w), black: genau(s) }, berserk: { white: !!w.berserk, black: !!s.berserk },
+            uhr: { white: uhr[0], black: uhr[1] }, dauer: ende > g.createdAt ? ende - g.createdAt : 0,
+            runde: null, turnier: t.name, tid: t.id
         };
     }
 
@@ -526,11 +534,12 @@
         if (t.partien) return Promise.resolve(t.partien);
         if (t.partienLaeuft) return t.partienLaeuft;
         t.partienLaeuft = (async () => {
-            const gemerkt = t.status === 'fertig' ? cacheLesen('g:' + t.uid) : null;
+            const unanalysiert = d => d.roh.length <= 400 && d.roh.some(g => !IGNORIERT.has(g.status) && !((g.players || {}).white || {}).analysis);
+            const gemerkt = t.status === 'fertig' ? cacheLesen('g:' + t.uid, d => unanalysiert(d) ? ANALYSE_NEU : CACHE_DAUER) : null;
             let roh, gekappt = false;
             if (gemerkt) roh = gemerkt.roh, gekappt = gemerkt.gekappt;
             else {
-                const r = await streamLesen(API + pfad(t) + t.id + '/games?moves=true&opening=true&clocks=false&evals=false',
+                const r = await streamLesen(API + pfad(t) + t.id + '/games' + PARTIEN_FELDER,
                     MAX_PARTIEN, (n, roh) => { t.partienGeladen = n; t.partienTeilRoh = roh; if (beiZahl) beiZahl(n); });
                 roh = r.zeilen.map(rohKurz);
                 gekappt = r.gekappt;
@@ -541,7 +550,9 @@
         return t.partienLaeuft;
     }
     // Nur das Noetige merken - die Rohdaten sind sonst viermal so gross.
-    const rohKurz = g => ({ id: g.id, createdAt: g.createdAt, status: g.status, winner: g.winner, moves: g.moves, initialFen: g.initialFen, opening: g.opening && { eco: g.opening.eco, name: g.opening.name },
+    // Von den Uhren bleibt nur der Schlussstand: abwechselnd Weiss und Schwarz, in Hundertstelsekunden.
+    const restzeit = (c, seite) => { if (!Array.isArray(c) || c.length < 2) return null; const i = c.length - 1; return c[i % 2 === seite ? i : i - 1]; };
+    const rohKurz = g => ({ id: g.id, createdAt: g.createdAt, ende: g.lastMoveAt, uhr: [restzeit(g.clocks, 0), restzeit(g.clocks, 1)], status: g.status, winner: g.winner, moves: g.moves, initialFen: g.initialFen, opening: g.opening && { eco: g.opening.eco, name: g.opening.name },
         players: { white: g.players && g.players.white, black: g.players && g.players.black } });
 
     /** Rohdaten uebernehmen: Partienliste, Runden und wer mitgespielt hat. */
@@ -576,7 +587,7 @@
             const da = new Set(zeilen.map(g => g.id));
             return Array.from(offen).every(id => da.has(id)) && zeilen.some(g => alt.has(g.id) && !offen.has(g.id));
         };
-        const r = await streamLesen(API + pfad(t) + t.id + '/games?moves=true&opening=true&clocks=false&evals=false', MAX_PARTIEN, null, genug);
+        const r = await streamLesen(API + pfad(t) + t.id + '/games' + PARTIEN_FELDER, MAX_PARTIEN, null, genug);
         const neu = new Map(r.vorzeitig ? alt : []);
         r.zeilen.forEach(g => neu.set(g.id, rohKurz(g)));
         return partienSetzen(t, Array.from(neu.values()), r.gekappt);
@@ -708,7 +719,7 @@
             + '<span class="ot-punkt schwarz"></span>' + titelTag(g.black.titel) + esc(g.black.name) + ' <small>' + (g.black.rating || '') + '</small>' + diffText(g.black.diff) + '</button>'
             + '</div>'
             + '<div class="ot-partie-eroeffnung"><span><span class="ot-eco">' + esc(g.eco) + '</span> ' + esc(g.eroeffnung) + '</span>'
-            + '<small>' + esc(g.ende) + (g.upset >= 100 ? ' · <span class="ot-upset">Überraschung +' + g.upset + '</span>' : '') + '</small></div>'
+            + '<small>' + esc(g.ende) + (g.genau.white != null && g.genau.black != null ? ' · <span title="Genauigkeit von Weiss und Schwarz laut Computeranalyse auf Lichess">Genauigkeit ' + g.genau.white + ' % / ' + g.genau.black + ' %</span>' : '') + (g.upset >= 100 ? ' · <span class="ot-upset">Überraschung +' + g.upset + '</span>' : '') + '</small></div>'
             + '<div class="ot-partie-knoepfe"><button type="button" class="ot-knopf" data-ot-brett="' + esc(g.id) + '">▶ Nachspielen</button></div>'
             + '</div>';
     }
@@ -880,7 +891,10 @@
         }
         function linkZurStellung() {
             adresseMelden(true);
-            const k = $('ot-brett-modal').querySelector('[data-ot-b="link"]'), url = location.href;
+            const k = $('ot-brett-modal').querySelector('[data-ot-b="link"]'), u = new URL(location.href);
+            // Aus der Serien-Statistik geoeffnet: Der Link braucht das Turnier, sonst findet er die Partie nicht.
+            if (!u.searchParams.get('turnier') && brett.partie.tid) { u.searchParams.delete('bereich'); u.searchParams.set('turnier', brett.partie.tid); }
+            const url = u.href;
             const fertig = () => { brett.kopiert = true; k.textContent = '✓ Kopiert'; setTimeout(() => { brett.kopiert = false; k.textContent = linkText(); }, 1800); };
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(fertig, () => window.prompt('Link zum Kopieren:', url));
             else window.prompt('Link zum Kopieren:', url);
@@ -1023,6 +1037,8 @@
         function klickInFenster(ev, oeffneSpieler) {
             const zt = ev.target.closest('[data-ot-zu-turnier]');
             if (zt) { const teile = zt.dataset.otZuTurnier.split('|'); zu('ot-dossier'); if (Serie._zuTurnier) Serie._zuTurnier(teile[0], teile[1]); return; }
+            const li = ev.target.closest('[data-ot-liste]');
+            if (li) { if (Serie._liste) Serie._liste(li.dataset.otListe); return; }
             const b = ev.target.closest('[data-ot-brett]');
             if (b && Fenster._turnier) {
                 const g = (Fenster._turnier.partien || []).find(x => x.id === b.dataset.otBrett);
@@ -1030,6 +1046,7 @@
                 return;
             }
             const s = ev.target.closest('[data-ot-spieler]');
+            if (s && Fenster._turnier && Fenster._turnier.auswahl) { if (Serie._serienSpieler) Serie._serienSpieler(s.dataset.otSpieler); return; }
             if (s && Fenster._turnier) { zu('ot-h2h-modal'); oeffneSpieler(Fenster._turnier, s.dataset.otSpieler); }
         }
 
@@ -1212,6 +1229,8 @@
         const sieger = g => g.ergebnis === 'white' ? g.white : g.black, verlierer = g => g.ergebnis === 'white' ? g.black : g.white;
         const halbzuege = g => g.zuege.split(/\s+/).length;
 
+        const ge = rekorde(chrono, new Map()).find(x => x.art === 'genau');
+        if (ge) h.push(ge);
         const u = beste(chrono.filter(g => g.upset >= 50), g => g.upset);
         if (u) h.push({ art: 'ueberraschung', titel: 'Grösste Überraschung', wert: '+' + u.upset + ' Elo', text: sieger(u).name + ' schlägt ' + verlierer(u).name, g: u });
         const m = beste(chrono.filter(g => g.status === 'mate'), g => -halbzuege(g));
@@ -1232,6 +1251,81 @@
         chrono.forEach(g => { const e = g.eroeffnung.split(/[:,]/)[0].trim(); if (e) eroeffnungen.set(e, (eroeffnungen.get(e) || 0) + 1); });
         const e = beste(Array.from(eroeffnungen), x => x[1]);
         if (e && e[1] >= 2) h.push({ art: 'eroeffnung', titel: 'Beliebteste Eröffnung', wert: e[0], text: 'in ' + e[1] + ' von ' + chrono.length + ' Partien', suche: e[0] });
+        return h;
+    }
+
+    /* ── Statistik: ein Turnier oder die ganze Serie ─────────────────── */
+    const familie = g => g.eroeffnung.split(/[:,]/)[0].trim();
+    const uhrText = cs => { const s = cs / 100; return s < 10 ? s.toFixed(1).replace('.', ',') + ' Sek.' : s < 60 ? Math.floor(s) + ' Sek.' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ' Min.'; };
+    const dauerText = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' Min.' : Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + m % 60 + ' Min.' : ''); };
+    const mittel = l => l.length ? l.reduce((a, x) => a + x, 0) / l.length : null;
+    const anderer = f => f === 'white' ? 'black' : 'white';
+
+    /** Alles, was sich aus den Partien ueber die Personen sagen laesst. */
+    function personenStatistik(partien) {
+        const map = spielerStatistik(partien.filter(g => g.zugzahl > 0));
+        map.forEach(s => {
+            const siege = s.liste.filter(e => e.e === 'S');
+            s.partien = s.liste.length;
+            s.quote = (s.s + s.r / 2) / s.partien * 100;
+            s.genau = s.liste.map(e => e.g.genau[e.farbe]).filter(x => x != null);
+            s.genauigkeit = mittel(s.genau);
+            s.matt = siege.filter(e => e.g.status === 'mate').length;
+            s.berserk = siege.filter(e => e.g.berserk[e.farbe]).length;
+            s.riesen = siege.filter(e => e.g.upset >= 100).length;
+            s.bester = siege.reduce((a, e) => e.gegner.rating && (!a || e.gegner.rating > a.gegner.rating) ? e : a, null);
+            s.schnitt = schnitt(s.gegner);
+            let a = 0, u = 0; s.folge = 0; s.ungeschlagen = 0;
+            s.liste.forEach(e => {
+                a = e.e === 'S' ? a + 1 : 0; u = e.e === 'N' ? 0 : u + 1;
+                s.folge = Math.max(s.folge, a); s.ungeschlagen = Math.max(s.ungeschlagen, u);
+                if (e.g[e.farbe].rating) s.rating = e.g[e.farbe].rating;
+            });
+        });
+        return map;
+    }
+
+    /** "Anna", "Anna, Ben und Cleo", "Anna, Ben und 2 weitere" - bei Gleichstand gehoert der Rekord allen. */
+    const namenText = l => l.length <= 3 ? l.join(', ').replace(/, ([^,]*)$/, ' und $1') : l.slice(0, 2).join(', ') + ' und ' + (l.length - 2) + ' weitere';
+
+    function rekorde(partien, personen) {
+        const h = [], alle = Array.from(personen.values()), gespielt = partien.filter(g => g.zugzahl > 0).sort((a, b) => a.zeit - b.zeit);
+        const beste = (liste, wert) => liste.reduce((a, x) => a === null || wert(x) > wert(a) ? x : a, null);
+        const sieger = g => g.ergebnis === 'draw' ? null : g.ergebnis, gegen = (g, f) => g[f].name + ' gegen ' + g[anderer(f)].name;
+        const halb = g => g.zuege.split(/\s+/).length;
+        const partie = (art, titel, g, wert, text) => h.push({ art, titel, wert, text, g });
+        // "hoechstens": Haben zu viele denselben Wert, ist es kein Rekord.
+        const person = (art, titel, feld, ab, wert, hoechstens) => {
+            const max = Math.max(0, ...alle.map(s => s[feld]));
+            if (max < ab) return;
+            const l = alle.filter(s => s[feld] === max);
+            if (hoechstens && l.length > hoechstens) return;
+            h.push({ art, titel, wert: wert(max), text: namenText(l.map(s => s.name)), key: l[0].key });
+        };
+        // Genauigkeit: erst ab 15 Zuegen, sonst gewinnt jede kurze Eroeffnungsfalle.
+        const einzel = gespielt.filter(g => g.zugzahl >= 15).flatMap(g => ['white', 'black'].filter(f => g.genau[f] != null).map(f => ({ g, f, x: g.genau[f] })));
+        const ge = beste(einzel, e => e.x + e.g.zugzahl / 1000);
+        if (ge) partie('genau', 'Genaueste Partie', ge.g, ge.x + ' %', gegen(ge.g, ge.f) + ' · ' + ge.g.zugzahl + ' Züge');
+        const du = beste(gespielt.filter(g => g.zugzahl >= 15 && g.genau.white != null && g.genau.black != null), g => g.genau.white + g.genau.black + g.zugzahl / 1000);
+        if (du && einzel.length > 2) partie('duell', 'Beide stark gespielt', du, du.genau.white + ' % / ' + du.genau.black + ' %', du.white.name + ' – ' + du.black.name);
+        const up = beste(gespielt.filter(g => g.upset >= 50), g => g.upset);
+        if (up) partie('ueberraschung', 'Grösste Überraschung', up, '+' + up.upset + ' Elo', up[sieger(up)].name + ' schlägt ' + up[anderer(sieger(up))].name);
+        const m = beste(gespielt.filter(g => g.status === 'mate'), g => -halb(g));
+        if (m) partie('matt', 'Schnellstes Matt', m, 'im ' + m.zugzahl + '. Zug', gegen(m, sieger(m)));
+        const l = beste(gespielt, halb);
+        if (l) partie('lang', 'Längste Partie', l, l.zugzahl + ' Züge', l.white.name + ' – ' + l.black.name);
+        const n = beste(gespielt.filter(g => sieger(g) && g.uhr[sieger(g)] > 0 && g.uhr[sieger(g)] < 3000), g => -g.uhr[sieger(g)]);
+        if (n) partie('nerven', 'Nerven aus Stahl', n, 'noch ' + uhrText(n.uhr[sieger(n)]), gegen(n, sieger(n)) + ', trotzdem gewonnen');
+        person('serie', 'Längste Siegesserie', 'folge', 3, x => x + ' Siege in Folge');
+        if (Math.max(0, ...alle.map(s => s.ungeschlagen)) > Math.max(0, ...alle.map(s => s.folge))) person('ungeschlagen', 'Am längsten ungeschlagen', 'ungeschlagen', 4, x => x + ' Partien');
+        person('mattkoenig', 'Meiste Mattsiege', 'matt', 2, x => x + '× Matt', 3);
+        person('riesen', 'Favoritenschreck', 'riesen', 2, x => x + ' Überraschungen', 3);
+        person('berserk', 'Berserker', 'berserk', 1, x => x + (x === 1 ? ' Sieg' : ' Siege') + ' mit halber Zeit', 3);
+        person('fleiss', 'Am fleissigsten', 'partien', 3, x => x + ' Partien', 3);
+        const paare = new Map();
+        gespielt.forEach(g => { const k = [g.white.key, g.black.key].sort().join('|'); if (!paare.has(k)) paare.set(k, []); paare.get(k).push(g); });
+        const p = beste(Array.from(paare), x => x[1].length);
+        if (p && p[1].length >= 3 && Array.from(paare.values()).filter(x => x.length === p[1].length).length === 1) h.push({ art: 'rivalen', titel: 'Häufigstes Duell', wert: p[1].length + ' Partien', text: p[1][0].white.name + ' – ' + p[1][0].black.name, liste: 'paar|' + p[0] });
         return h;
     }
 
@@ -1409,9 +1503,9 @@
         return { zeigen, gestempelt: () => { stand = Date.now(); }, offen: () => Array.from(bretter.keys()) };
     }
 
-    function hoehepunktKarten(liste) {
+    function hoehepunktKarten(liste, spielerFeld) {
         return '<div class="ot-kpis ot-hoehen">' + liste.map(h => '<button type="button" class="ot-kpi klickbar ot-hoehe' + (h.g ? ' mit-brett' : '') + '" '
-            + (h.g ? 'data-ot-brett="' + esc(h.g.id) + '"' : h.key ? 'data-ot-spieler="' + esc(h.key) + '"' : 'data-ot-suche="' + esc(h.suche) + '"') + '>'
+            + (h.g ? 'data-ot-brett="' + esc(h.g.id) + '"' : h.liste ? 'data-ot-liste="' + esc(h.liste) + '"' : h.key ? (spielerFeld || 'data-ot-spieler') + '="' + esc(h.key) + '"' : 'data-ot-suche="' + esc(h.suche) + '"') + '>'
             + (h.g ? miniBrett(h.g) : '') + '<span class="ot-hoehe-text"><small>' + h.titel + '</small><b title="' + esc(h.wert) + '">' + esc(h.wert) + '</b><span>' + esc(h.text) + '</span></span></button>').join('') + '</div>';
     }
 
@@ -1578,7 +1672,7 @@
             gpSuche: '', gpMehr: false, svSuche: '', svSort: 'gp', svMehr: false,
             ktLimit: 12, ktSuche: '', rlSuche: '',
             f: { a: '', b: '', erg: 'alle', upset: 'alle', suche: '' }, arenaSeite: 1,
-            gpModus: 'platz', gpStreich: cfg.streich, gpFokus: '',
+            gpModus: 'platz', gpStreich: cfg.streich, gpFokus: '', stSort: 'quote', stMin: 3,
             podestAb: new Map(),        // seit wann ein Podest zu sehen ist (fuer die Bewegung)
             partieWunsch: null          // Partie aus dem Link, solange sie noch laedt
         };
@@ -1800,19 +1894,19 @@
         /** Ansicht aus einem Link (oder der Zurueck-Taste) herstellen. */
         function anwenden(p) {
             if (!bereit) { wunsch = p; return; }
-            const reiter = ['rangliste', 'kreuz', 'partien'].includes(p.reiter) ? p.reiter : 'rangliste';
+            const reiter = ['rangliste', 'kreuz', 'partien', 'statistik'].includes(p.reiter) ? p.reiter : 'rangliste';
             const t = p.turnier ? z.turniere.find(x => x.id === p.turnier) : null;
             if (einzel) z.tab = reiter;
             else if (t) {
                 if (z.bereich !== 'turnier' || z.aktiv !== t.uid) { z.f = { a: '', b: '', erg: 'alle', upset: 'alle', suche: '' }; z.arenaSeite = 1; }
                 z.bereich = 'turnier'; z.aktiv = t.uid; z.tab = reiter;
-            } else z.bereich = ['turniere', 'spieler'].includes(p.bereich) || (p.bereich === 'gesamt' && cfg.wertung) ? p.bereich : standardBereich();
+            } else z.bereich = ['turniere', 'spieler', 'statistik'].includes(p.bereich) || (p.bereich === 'gesamt' && cfg.wertung) ? p.bereich : standardBereich();
             z.partieWunsch = null;
             if (p.partie) partieOeffnen(aktivesTurnier(), p.partie, Math.max(0, parseInt(p.zug, 10) || 0));
             zeichne();
         }
         // Die Fenster (Brett, Spieler) gehoeren immer zur Serie, in der zuletzt geklickt wurde.
-        function binden() { Serie._spielerOeffnen = spielerOeffnen; Serie._zuTurnier = zuTurnier; }
+        function binden() { Serie._spielerOeffnen = spielerOeffnen; Serie._zuTurnier = zuTurnier; Serie._serienSpieler = serienSpielerOeffnen; Serie._liste = listeOeffnen; }
 
         /* ── Kopf der Serie ──────────────────────────────────────────── */
         const turnierTitel = t => (t.nr ? '#' + t.nr + ' · ' : '') + esc(t.name);
@@ -1854,9 +1948,10 @@
             const haupt = z.bereich === 'turnier' ? 'turniere' : z.bereich;
             const chip = x => '<span class="ot-zahl-chip">' + x + '</span>';
             el.navi.hidden = einzel;
-            el.navi.innerHTML = einzel ? '' : [['gesamt', '🏆 Gesamtwertung', gewertete().length], ['turniere', '📅 Turniere', z.turniere.length], ['spieler', '👥 Spieler', alleSpielerKeys().size || (laedtNoch() ? '…' : 0)]]
-                .filter(([k]) => k !== 'gesamt' || (cfg.wertung && serie().length))
-                .map(([k, l, n]) => '<button type="button" class="ot-reiter' + (haupt === k ? ' aktiv' : '') + '" data-ot-bereich="' + k + '">' + l + ' ' + chip(n) + '</button>').join('');
+            el.navi.innerHTML = einzel ? '' : [['gesamt', '🏆 Gesamtwertung', gewertete().length], ['turniere', '📅 Turniere', z.turniere.length], ['spieler', '👥 Spieler', alleSpielerKeys().size || (laedtNoch() ? '…' : 0)],
+                ['statistik', '📊 Statistik', null]]
+                .filter(([k]) => k === 'gesamt' ? cfg.wertung && serie().length : k !== 'statistik' || serie().some(t => t.status !== 'geplant'))
+                .map(([k, l, n]) => '<button type="button" class="ot-reiter' + (haupt === k ? ' aktiv' : '') + '" data-ot-bereich="' + k + '">' + l + (n == null ? '' : ' ' + chip(n)) + '</button>').join('');
 
             const t = aktivesTurnier();
             if (!t) { el.unter.innerHTML = ''; return; }
@@ -1870,8 +1965,8 @@
                 + '<button type="button" class="ot-knopf ot-link-knopf" data-ot-link title="Direkten Link auf dieses Turnier kopieren">🔗 Link</button></div>')
                 + (t.status === 'geplant' ? '' : '<div class="ot-reiter-leiste ot-unterreiter">' + [['rangliste', t.status === 'fertig' ? 'Rückblick & Rangliste' : 'Rangliste', t.spieler ? t.spieler.length : t.spielerZahl],
                     ['kreuz', 'Kreuztabelle', t.spieler ? t.spieler.length : t.spielerZahl],
-                    ['partien', 'Partien & Paarungen', t.partien ? t.partien.length : (t.partienZahl || '…')]]
-                    .map(([k, l, n]) => '<button type="button" class="ot-reiter' + (z.tab === k ? ' aktiv' : '') + '" data-ot-tab="' + k + '">' + esc(l) + ' ' + chip(n) + '</button>').join('') + '</div>');
+                    ['partien', 'Partien & Paarungen', t.partien ? t.partien.length : (t.partienZahl || '…')], ['statistik', 'Statistik', null]]
+                    .map(([k, l, n]) => '<button type="button" class="ot-reiter' + (z.tab === k ? ' aktiv' : '') + '" data-ot-tab="' + k + '">' + esc(l) + (n == null ? '' : ' ' + chip(n)) + '</button>').join('') + '</div>');
         }
         const zeichneSchalter = () => { zeichneHeld(); zeichneNavi(); };
 
@@ -1884,10 +1979,12 @@
             if (z.bereich === 'gesamt') return zeichneGesamt();
             if (z.bereich === 'turniere') return zeichneTurnierListe();
             if (z.bereich === 'spieler') return zeichneSpielerVerzeichnis();
+            if (z.bereich === 'statistik') return zeichneStatistik(serie().filter(t => t.status !== 'geplant'), null);
             const t = aktivesTurnier();
             if (!t) { if (einzel) { el.ansicht.innerHTML = ''; return; } z.bereich = 'turniere'; return zeichne(); }
             if (t.status === 'geplant') { if (einzel) { angemeldeteAuffrischen(t); el.ansicht.innerHTML = '<div class="ot-karte">' + angemeldetHtml(t) + '</div>'; return; } return zeichneGeplant(t); }
             if (z.tab === 'kreuz') return zeichneKreuz(t);
+            if (z.tab === 'statistik') return zeichneStatistik([t], t);
             if (z.tab === 'partien') return zeichnePartien(t);
             return zeichneRangliste(t);
         }
@@ -2030,7 +2127,7 @@
                 '<h3 id="ot-dossier-titel">' + titelTag(e.titel) + esc(e.name) + (cfg.wertung && e.gpRang ? ' <span class="ot-abzeichen gold">' + e.gpRang + '. der Gesamtwertung</span>' : '') + '</h3>'
                 + '<small>Rating ' + (e.rating || '–') + ' · <a href="https://lichess.org/@/' + encodeURIComponent(e.name) + '" target="_blank" rel="noopener">Profil auf Lichess ↗</a></small>',
                 '<div class="ot-kpis">' + (cfg.wertung ? kpi('Gesamtwertung', e.gpRang ? pkt(e.gp) + ' Pkt.' : '–') : kpi('Turnierpunkte', pkt(e.punkte))) + kpi('Teilnahmen', e.teil)
-                + kpi('Beste Platzierung', platzText(e.bester)) + kpi('Siege / Podest', e.siege + ' / ' + e.podest) + '</div>'
+                + kpi('Beste Platzierung', platzText(e.bester)) + kpi('Turniersiege / Podest', e.siege + ' / ' + e.podest) + '</div>' + personHtml(key)
                 + '<div class="ot-zwischenkopf"><b>Alle Turniere (' + e.liste.length + ')</b></div>'
                 + '<div class="ot-tabelle-wrap"><table class="ot-daten"><thead><tr><th>Turnier</th><th class="r">Platz</th><th class="r">Punkte</th>' + (cfg.wertung ? '<th class="r">Wertung</th>' : '') + '<th></th></tr></thead><tbody>' + zeilen + '</tbody></table></div>');
         }
@@ -2249,6 +2346,143 @@
                 + liste_html;
         }
 
+        /* ── Statistik ───────────────────────────────────────────────── */
+        /** Partien mehrerer Turniere nacheinander holen (zwei Abrufe zugleich mag Lichess nicht). */
+        let holtAlle = false;
+        async function allePartien(liste) {
+            if (holtAlle) return;
+            holtAlle = true;
+            for (const t of liste) {
+                if (t.partien || t.partienFehler) continue;
+                try { await partienLaden(t, fortschritt); } catch (e) { t.partienFehler = e.message; }
+                if (!block.isConnected) break;
+                if (z.bereich === 'statistik') zeichneSchonend();
+            }
+            holtAlle = false;
+        }
+        const farbBalken = (w, s, n) => '<span class="ot-wdl farben"><i class="w" style="width:' + w / n * 100 + '%"></i><i class="r" style="width:' + (n - w - s) / n * 100 + '%"></i><i class="b" style="width:' + s / n * 100 + '%"></i></span>';
+        const stKpi = (l, wert, sub) => '<div class="ot-kpi"><small>' + l + '</small><b>' + wert + '</b><span>' + sub + '</span></div>';
+        const mitZahl = (n, eins, viele) => n + ' ' + (n === 1 ? eins : viele);
+        const balkenListe = l => { const max = Math.max(1, ...l.map(x => x[1])); return '<ul class="ot-st-balken">' + l.map(([name, x]) => '<li><b>' + esc(name) + '</b><small>' + x + '</small><span><i style="width:' + x / max * 100 + '%"></i></span></li>').join('') + '</ul>'; };
+        const quoteBalken = s => '<span class="ot-st-wdl">' + wdlBalken(s.s, s.r, s.n) + '<small>' + s.s + ' / ' + s.r + ' / ' + s.n + '</small></span>';
+
+        function zeichneStatistik(turniere, einTurnier) {
+            const fehlt = turniere.filter(t => !t.partien && !t.partienFehler);
+            if (fehlt.length) {
+                if (einTurnier) mitPartien(einTurnier); else allePartien(turniere);
+                if (fehlt.length === turniere.length) { el.ansicht.innerHTML = einTurnier && einTurnier.fehler ? '<div class="ot-karte ot-fehler">' + esc(einTurnier.fehler) + '</div>' : '<div class="ot-karte">' + fortschrittHTML(fehlt[0], 'partien') + '</div>'; return; }
+            }
+            const partien = turniere.flatMap(t => t.partien || []).filter(g => g.zugzahl > 0);
+            if (!partien.length) {
+                el.ansicht.innerHTML = '<div class="ot-karte ot-leer">' + (turniere.some(t => t.partienFehler) ? 'Die Partien konnten gerade nicht geladen werden. Bitte später nochmals versuchen.' : 'Noch keine beendete Partie. Die Statistik wächst mit jeder gespielten.') + '</div>';
+                return;
+            }
+            const pers = personenStatistik(partien), alle = Array.from(pers.values()), n = partien.length;
+            const w = partien.filter(g => g.ergebnis === 'white').length, s = partien.filter(g => g.ergebnis === 'black').length, pz = x => Math.round(x / n * 100);
+            const zuege = partien.reduce((a, g) => a + g.zugzahl, 0), mitDauer = partien.filter(g => g.dauer), dauer = mitDauer.reduce((a, g) => a + g.dauer, 0);
+            const analysiert = partien.filter(g => g.genau.white != null), feld = einTurnier ? 'data-ot-spieler' : 'data-ot-serienspieler', rek = rekorde(partien, pers);
+            el.ansicht.innerHTML = (fehlt.length ? '<div class="ot-karte">' + fortschrittHTML(fehlt[0], 'partien') + '</div>' : '')
+                + '<div class="ot-kpis ot-st-kpis">' + stKpi('Partien', n, mitZahl(alle.length, 'Person', 'Personen') + (einTurnier ? '' : ', ' + mitZahl(turniere.length, 'Turnier', 'Turniere')))
+                + stKpi('Züge', zuege.toLocaleString('de-CH'), 'Ø ' + Math.round(zuege / n) + ' pro Partie')
+                + (dauer ? stKpi('Zeit am Brett', dauerText(dauer), 'Ø ' + dauerText(dauer / mitDauer.length) + ' pro Partie') : '')
+                + '<div class="ot-kpi ot-st-farben"><small>Weiss oder Schwarz?</small>' + farbBalken(w, s, n) + '<span>Weiss ' + pz(w) + ' % · Remis ' + pz(n - w - s) + ' % · Schwarz ' + pz(s) + ' %</span></div></div>'
+                + (rek.length ? '<h3 class="ot-mittel ot-hoehen-titel">Rekorde</h3>' + hoehepunktKarten(rek, feld) : '')
+                + personenTabelle(alle, feld, analysiert.length > 0)
+                + '<div class="ot-zwei">' + eroeffnungsKarte(partien) + endenKarte(partien) + '</div>'
+                + analyseKarte(partien, analysiert);
+        }
+
+        function personenTabelle(alle, feld, mitGenau) {
+            // Haben zu wenige so viele Partien, gilt die naechsttiefere Schwelle.
+            const stufen = [1, 3, 5, 10, 20].filter(x => x === 1 || alle.filter(s => s.partien >= x).length >= 2);
+            const min = stufen.filter(x => x <= z.stMin).pop() || 1;
+            const arten = [['quote', 'Nach Erfolgsquote'], ['genauigkeit', 'Nach Genauigkeit'], ['partien', 'Nach Partien'], ['s', 'Nach Siegen'], ['matt', 'Nach Mattsiegen'], ['riesen', 'Nach Überraschungen'], ['schnitt', 'Nach Ø Gegner']].filter(([k]) => k !== 'genauigkeit' || mitGenau);
+            const sort = arten.some(([k]) => k === z.stSort) ? z.stSort : 'quote', wert = s => s[sort] || 0;
+            const liste = alle.filter(s => s.partien >= min && (sort !== 'genauigkeit' || s.genauigkeit != null))
+                .sort((a, b) => (wert(b) - wert(a)) || (b.partien - a.partien) || a.name.localeCompare(b.name, 'de'));
+            const zeig = z.stMehr ? liste : liste.slice(0, 20), proz = (p, von) => von ? Math.round(p / von * 100) + ' %' : '–';
+            const wahl = (k, name, optionen) => '<select class="search-bar ot-klein-select" data-ot-feld="' + k + '" aria-label="' + name + '">' + optionen.map(([v, l, an]) => '<option value="' + v + '"' + (an ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+            let rang = 0;
+            return '<div class="ot-karte ot-ohne-polster ot-st-tabelle"><div class="ot-werkzeug"><div><h3 class="ot-mittel">Wer spielt wie?</h3><small>Antippen öffnet die Person.</small></div>'
+                + '<div class="ot-werkzeug-rechts">' + wahl('stSort', 'Sortierung', arten.map(([k, l]) => [k, l, k === sort]))
+                + (stufen.length > 1 ? wahl('stMin', 'Mindestzahl Partien', stufen.map(x => [x, 'ab ' + mitZahl(x, 'Partie', 'Partien'), x === min])) : '') + '</div></div>'
+                + '<div class="ot-tabelle-wrap"><table class="ot-daten"><thead><tr><th>Rang</th><th>Spieler</th><th class="r">Partien</th><th>S / R / N</th><th class="r">Quote</th><th class="r">mit Weiss</th><th class="r">mit Schwarz</th>'
+                + (mitGenau ? '<th class="r" title="Durchschnitt der analysierten Partien">Genauigkeit</th>' : '') + '<th class="r" title="Siege durch Matt">Matt</th><th class="r" title="Siege gegen mindestens 100 Elo Stärkere">Überr.</th><th class="r">Ø Gegner</th></tr></thead><tbody>'
+                + zeig.map((s, i) => {
+                    if (!i || wert(zeig[i - 1]) !== wert(s)) rang = i + 1;
+                    return '<tr class="klickbar" ' + feld + '="' + esc(s.key) + '"><td class="ot-rangzelle">' + rang + '</td><td><b>' + titelTag(s.titel) + esc(s.name) + '</b> <small>' + (s.rating || '') + '</small></td><td class="r">' + s.partien + '</td><td>' + quoteBalken(s) + '</td>'
+                        + '<td class="r gold">' + Math.round(s.quote) + ' %</td><td class="r">' + proz(s.wPkt, s.wPartien) + '</td><td class="r">' + proz(s.sPkt, s.sPartien) + '</td>'
+                        + (mitGenau ? '<td class="r">' + (s.genauigkeit == null ? '–' : Math.round(s.genauigkeit) + ' % <small>(' + s.genau.length + ')</small>') + '</td>' : '')
+                        + '<td class="r">' + (s.matt || '–') + '</td><td class="r">' + (s.riesen || '–') + '</td><td class="r">' + (s.schnitt || '–') + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                + (zeig.length < liste.length ? '<div class="ot-mittig"><button type="button" class="ot-knopf" data-ot-mehr="stMehr">Alle ' + liste.length + ' anzeigen</button></div>' : '') + '</div>';
+        }
+
+        function eroeffnungsKarte(partien) {
+            const m = new Map();
+            partien.forEach(g => {
+                const f = familie(g);
+                if (!f) return;
+                if (!m.has(f)) m.set(f, { f, n: 0, w: 0, s: 0 });
+                const e = m.get(f); e.n++;
+                if (g.ergebnis === 'white') e.w++; else if (g.ergebnis === 'black') e.s++;
+            });
+            const l = Array.from(m.values()).sort((a, b) => (b.n - a.n) || a.f.localeCompare(b.f, 'de')).slice(0, 8);
+            if (!l.length) return '';
+            return '<div class="ot-karte"><h3 class="ot-mittel">Beliebteste Eröffnungen</h3><p>Hell gewinnt Weiss, dunkel Schwarz. Antippen zeigt die Partien.</p><div class="ot-st-liste">'
+                + l.map(e => '<button type="button" data-ot-liste="eroeffnung|' + esc(e.f) + '"><b>' + esc(e.f) + '</b><small>' + e.n + '×</small>' + farbBalken(e.w, e.s, e.n) + '</button>').join('') + '</div></div>';
+        }
+
+        function endenKarte(partien) {
+            const m = new Map();
+            partien.forEach(g => { const e = g.ergebnis === 'draw' ? 'Remis' : g.ende; m.set(e, (m.get(e) || 0) + 1); });
+            const laengen = [['bis 20 Züge', 1, 20], ['21–30 Züge', 21, 30], ['31–40 Züge', 31, 40], ['41–60 Züge', 41, 60], ['über 60 Züge', 61, 9999]].map(([l, a, b]) => [l, partien.filter(g => g.zugzahl >= a && g.zugzahl <= b).length]);
+            return '<div class="ot-karte"><h3 class="ot-mittel">So enden die Partien</h3>' + balkenListe(Array.from(m).sort((a, b) => b[1] - a[1]))
+                + '<h3 class="ot-mittel">So lang sind sie</h3>' + balkenListe(laengen) + '</div>';
+        }
+
+        /** Genauigkeit gibt es nur fuer Partien, die auf Lichess analysiert sind - mit Links zum Nachholen. */
+        function analyseKarte(partien, analysiert) {
+            const offen = partien.filter(g => g.genau.white == null).sort((a, b) => b.zugzahl - a.zugzahl);
+            if (!offen.length) return '';
+            return '<details class="ot-karte ot-st-analyse"' + (z.stAnalyse ? ' open' : '') + '><summary><b>Genauigkeit</b> <span>' + (analysiert.length ? analysiert.length + ' von ' + partien.length + ' Partien sind analysiert' : 'Noch keine Partie ist analysiert') + '</span></summary>'
+                + '<p>Lichess berechnet die Genauigkeit erst, wenn jemand die Computeranalyse anfordert. Das ist kostenlos und geht mit jedem Lichess-Konto: Partie öffnen und unter dem Brett die Computeranalyse anfordern. Einmal pro Partie genügt. Der Wert erscheint danach hier, spätestens nach drei Stunden.</p>'
+                + '<div class="ot-st-offen">' + offen.slice(0, 24).map(g => '<a class="ot-pille" href="https://lichess.org/' + encodeURIComponent(g.id) + '" target="_blank" rel="noopener">' + esc(g.white.name + ' – ' + g.black.name) + ' <small>' + g.zugzahl + ' Züge ↗</small></a>').join('')
+                + (offen.length > 24 ? '<small>… und ' + (offen.length - 24) + ' weitere</small>' : '') + '</div></details>';
+        }
+
+        /** Fenster mit einer Auswahl von Partien: "eroeffnung|Name" oder "paar|a|b". */
+        function listeOeffnen(wahl) {
+            const [art, x, y] = wahl.split('|'), t = aktivesTurnier(), paar = (a, b) => [a, b].sort().join('|');
+            const partien = (t ? [t] : serie()).flatMap(q => q.partien || []).filter(g => g.zugzahl > 0 && (art === 'paar' ? paar(g.white.key, g.black.key) === paar(x, y) : familie(g) === x)).sort((a, b) => b.zeit - a.zeit);
+            if (!partien.length) return;
+            const finde = k => partien[0].white.key === k ? partien[0].white : partien[0].black;
+            Fenster.inhaltOeffnen('<h3 id="ot-dossier-titel">' + (art === 'paar' ? esc(finde(x).name) + ' gegen ' + esc(finde(y).name) : esc(x)) + '</h3><small>' + mitZahl(partien.length, 'Partie', 'Partien') + (t ? ' in diesem Turnier' : ' in der Serie') + '</small>',
+                (art === 'paar' ? '<div class="ot-karte ot-h2h-zusammen">' + Fenster.vergleichKopf(finde(x), finde(y), partien) + '</div>' : '') + '<div class="ot-partienliste">' + partien.map(partieZeile).join('') + '</div>');
+            Fenster._turnier = { auswahl: true, partien, spieler: [] };
+        }
+
+        /** Zusatz im Personenfenster der Serie: Bilanz, Staerken, Gegner, Eroeffnungen. */
+        function personHtml(key) {
+            const s = personenStatistik(serie().flatMap(t => t.partien || [])).get(key);
+            if (!s) return '';
+            const q = (p, von) => von ? Math.round(p / von * 100) + ' %' : '–', gegner = new Map(), er = new Map();
+            s.liste.forEach(e => {
+                if (!gegner.has(e.gegner.key)) gegner.set(e.gegner.key, { key: e.gegner.key, name: e.gegner.name, s: 0, r: 0, n: 0 });
+                gegner.get(e.gegner.key)[e.e.toLowerCase()]++;
+                const f = familie(e.g); if (f) er.set(f, (er.get(f) || 0) + 1);
+            });
+            const zahl = g => g.s + g.r + g.n, gl = Array.from(gegner.values()).sort((a, b) => (zahl(b) - zahl(a)) || a.name.localeCompare(b.name, 'de')).slice(0, 6);
+            const el2 = Array.from(er).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0], 'de')).slice(0, 5);
+            return '<div class="ot-kpis ot-st-person">' + stKpi('Sieg / Remis / Niederlage', s.s + ' / ' + s.r + ' / ' + s.n, Math.round(s.quote) + ' % aus ' + mitZahl(s.partien, 'Partie', 'Partien'))
+                + stKpi('Mit Weiss / Schwarz', q(s.wPkt, s.wPartien) + ' / ' + q(s.sPkt, s.sPartien), s.wPartien + '× Weiss, ' + s.sPartien + '× Schwarz')
+                + (s.genauigkeit != null ? stKpi('Genauigkeit', Math.round(s.genauigkeit) + ' %', 'Ø aus ' + mitZahl(s.genau.length, 'Partie', 'Partien') + ', beste ' + Math.max(...s.genau) + ' %') : '')
+                + (s.bester ? stKpi('Stärkster besiegter Gegner', s.bester.gegner.rating, esc(s.bester.gegner.name)) : '')
+                + (s.folge >= 2 ? stKpi('Längste Siegesserie', s.folge + ' in Folge', s.ungeschlagen > s.folge ? s.ungeschlagen + ' Partien ungeschlagen' : '') : '') + '</div>'
+                + '<div class="ot-zwei ot-st-person-unten"><div><div class="ot-zwischenkopf"><b>Gegen wen?</b></div><div class="ot-st-gegner">' + gl.map(g => '<button type="button" data-ot-liste="paar|' + esc(key) + '|' + esc(g.key) + '"><b>' + esc(g.name) + '</b>' + quoteBalken(g) + '</button>').join('') + '</div></div>'
+                + (el2.length ? '<div><div class="ot-zwischenkopf"><b>Eröffnungen</b></div>' + balkenListe(el2) + '</div>' : '') + '</div>';
+        }
+
         /* ── Gesamtwertung ───────────────────────────────────────────── */
         function zeichneGesamt() {
             if (!gewertete().length) {
@@ -2351,7 +2585,7 @@
             let g = suche();
             if (!g && !(t.status === 'fertig' && cacheLesen('g:' + t.uid))) {
                 try {
-                    const r = await fetch('https://lichess.org/game/export/' + pid + '?moves=true&opening=true&clocks=false&evals=false', { headers: { Accept: 'application/json' } });
+                    const r = await fetch('https://lichess.org/game/export/' + pid + PARTIEN_FELDER, { headers: { Accept: 'application/json' } });
                     const roh = r.ok ? await r.json() : null, von = roh && (roh.tournament || roh.swiss);
                     if (roh && roh.id === pid && (!von || von === t.id)) g = partieNormalisieren(roh, t);
                 } catch (e) { /* dann eben alle */ }
@@ -2400,6 +2634,8 @@
             }
             const mehr = x.closest('[data-ot-mehr]');
             if (mehr) { z[mehr.dataset.otMehr] = true; zeichne(); return; }
+            const li = x.closest('[data-ot-liste]');
+            if (li) { listeOeffnen(li.dataset.otListe); return; }
             const ssp = x.closest('[data-ot-serienspieler]');
             if (ssp) { serienSpielerOeffnen(ssp.dataset.otSerienspieler); return; }
             const tab = x.closest('[data-ot-tab]');
@@ -2414,6 +2650,7 @@
             if (x.closest('[data-ot-mehr-partien]')) { z.arenaSeite++; zeichne(); return; }
             const t = aktivesTurnier();
             const brett = x.closest('[data-ot-brett]');
+            if (brett && !t) { const g = serie().flatMap(q => q.partien || []).find(p => p.id === brett.dataset.otBrett); if (g) Fenster.brettOeffnen(g); return; }
             if (brett && t) { const g = (t.partien || (t.partienTeilRoh || []).map(r => partieNormalisieren(r, t)).filter(Boolean)).find(p => p.id === brett.dataset.otBrett); if (g) Fenster.brettOeffnen(g); return; }
             const pb = x.closest('[data-ot-podestbild]');
             if (pb && t) { alsBild(pb, () => podestbild(t, t.partien ? hoehepunkte(t.partien, t.spieler, t.typ) : []), 'Siegerehrung ' + t.name); return; }
@@ -2431,7 +2668,7 @@
             if (!feld) return;
             const k = feld.dataset.otFeld, v = feld.value;
             if (k.indexOf('f.') === 0) { z.f[k.slice(2)] = v; z.arenaSeite = 1; }
-            else if (k === 'gpStreich') z.gpStreich = Number(v) || 0;
+            else if (k === 'gpStreich' || k === 'stMin') z[k] = Number(v) || 0;
             else z[k] = v;
             const pos = feld.selectionStart;
             zeichne();
@@ -2440,6 +2677,8 @@
                 if (neu) { neu.focus(); try { neu.setSelectionRange(pos, pos); } catch (e) { /* type=search */ } }
             }
         }
+        // Aufgeklapptes bleibt beim Auffrischen offen (toggle steigt nicht auf, darum in der Einfangphase).
+        block.addEventListener('toggle', ev => { if (ev.target.matches && ev.target.matches('.ot-st-analyse')) z.stAnalyse = ev.target.open; }, true);
         let tippen = null;
         block.addEventListener('input', ev => {
             if (!ev.target.matches('input[data-ot-feld]')) return;
@@ -2457,8 +2696,7 @@
                 m.addEventListener('click', ev => Fenster.klickInFenster(ev, (tt, k) => Serie._spielerOeffnen && Serie._spielerOeffnen(tt, k)));
             }
         });
-        Serie._spielerOeffnen = spielerOeffnen;
-        Serie._zuTurnier = zuTurnier;
+        binden();
 
         /* ── Start: Eckdaten parallel, Ranglisten nacheinander ─────────── */
         (async function () {
@@ -2827,7 +3065,7 @@
     }
 
     // Fuer Tests und fuer Seiten, die den Block erst spaeter einsetzen.
-    window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
+    window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, personenStatistik, rekorde, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
 
     // pages.csv laedt dieses Skript erst, NACHDEM der Inhalt eingesetzt ist.
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

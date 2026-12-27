@@ -2304,8 +2304,9 @@
        EINE SERIE (= ein Block auf der Seite)
        ═══════════════════════════════════════════════════════════════════ */
 
-    function Serie(block, hub, id) {
-        const cfg = {
+    /** Einstellungen einer Serie aus den data-Angaben ihres Blocks. */
+    function blockEinstellungen(block) {
+        return {
             // Name der Serie fuer den Kopf. Frueher hiess die Vorgabe "Gesamtwertung" -
             // als Serienname ergibt das keinen Sinn, also gilt es als nicht gesetzt.
             serie: (block.dataset.serie && block.dataset.serie !== 'Gesamtwertung') ? block.dataset.serie : 'Online-Turniere',
@@ -2322,6 +2323,10 @@
             // Wie viele Turniere die Serie insgesamt haben soll (0 = nicht festgelegt).
             anzahl: Math.max(0, parseInt(block.dataset.anzahl, 10) || 0)
         };
+    }
+
+    function Serie(block, hub, id) {
+        const cfg = blockEinstellungen(block);
         const z = {
             turniere: [], aktiv: null, tab: 'rangliste',
             bereich: 'gesamt',          // gesamt | turniere | spieler | turnier
@@ -3753,6 +3758,110 @@
         return hub;
     }
 
+    /* ═══════════════════════════════════════════════════════════════════
+       STARTSEITE: die laufenden Turnierserien auf einen Blick
+       <div class="ot-start" data-quelle="data/online-turniere.csv"></div>
+       Eine Karte je Serie: was laeuft oder kommt, die drei Besten, der letzte Sieger.
+       Gerechnet wird mit denselben Funktionen wie auf der Turnierseite.
+       ═══════════════════════════════════════════════════════════════════ */
+    const START_KARTEN = 3, START_TAGE = 120;   // hoechstens so viele Serien; so lange nach dem letzten Turnier noch "laufend"
+    async function startseite(feld) {
+        const rahmen = feld.closest('section') || feld, weg = () => { rahmen.hidden = true; };
+        let serien;
+        try { serien = bloeckeAusSerien(serienAusMatrix(csvObjekte(await csvTextLaden(feld.dataset.quelle || 'data/online-turniere.csv')))); } catch (e) { return weg(); }
+        const alle = serien.map(b => {
+            const links = linksLesen(b), cfg = blockEinstellungen(b);
+            if (links.every(l => l.weitere)) { links.forEach(l => { l.weitere = false; }); cfg.wertung = false; }
+            return { id: slug(b.dataset.id || b.dataset.serie), cfg, links, teams: b._otTeams, turniere: [] };
+        }).filter(s => s.links.length);
+        await Promise.all(alle.map(async s => {
+            s.turniere = (await Promise.all(s.links.map(l => infoLaden(l).catch(() => null)))).filter(Boolean).sort((a, b) => new Date(a.start) - new Date(b.start));
+            s.turniere.filter(t => !t.weitere).forEach((t, i) => { t.nr = i + 1; });
+        }));
+        const lage = s => {
+            const f = s.turniere.filter(t => t.status === 'fertig');
+            s.live = s.turniere.find(t => t.status === 'laeuft') || null;
+            s.naechstes = s.turniere.find(t => t.status === 'geplant') || null;
+            s.letztes = f[f.length - 1] || null;
+            const g = f.filter(t => !t.weitere).length;
+            s.offen = s.cfg.anzahl ? g < s.cfg.anzahl : !s.letztes || Date.now() - new Date(s.letztes.start) < START_TAGE * 864e5;
+        };
+        alle.forEach(lage);
+        const da = alle.filter(s => s.turniere.length), zeit = t => new Date(t.start).getTime();
+        // Laufendes zuerst, dann das naechste Turnier, dann das juengste Ergebnis.
+        const rang = s => s.live ? [0, 0] : s.naechstes ? [1, zeit(s.naechstes)] : [2, -zeit(s.letztes)];
+        da.sort((a, b) => rang(a)[0] - rang(b)[0] || rang(a)[1] - rang(b)[1]);
+        const laufend = da.filter(s => s.live || s.naechstes || s.offen), zeig = (laufend.length ? laufend : da).slice(0, laufend.length ? START_KARTEN : 1);
+        if (!zeig.length) return weg();
+
+        const seite = (s, mehr) => 'index.html?page=online-turniere&serie=' + encodeURIComponent(s.id) + (mehr || '');
+        const drei = (l, wert, max) => '<ol class="ot-sk-drei">' + l.map(e => '<li><i aria-hidden="true">' + medaille(e.rang) + '</i>' + namensKreis(e.name) + '<b>' + titelTag(e.titel) + esc(e.name) + '</b>' + wertBalken(wert(e), max, pkt(wert(e))) + '</li>').join('') + '</ol>';
+        function karte(s) {
+            const { cfg, live, naechstes: n, letztes: l } = s, gespielt = s.turniere.filter(t => t.status === 'fertig' && !t.weitere), bereit = t => t && t.spieler;
+            let stand = '';
+            if (live && bereit(live) && live.spieler.length) stand = '<h4>Zwischenstand</h4>' + drei(live.spieler.slice(0, 3), p => p.punkte, live.spieler[0].punkte);
+            else if (cfg.wertung && gespielt.length && gespielt.every(bereit)) {
+                const z = gesamtwertung(s.turniere, cfg, 'platz', cfg.streich).zeilen;
+                if (z.length) stand = '<h4>Gesamtwertung <small>nach ' + gespielt.length + (cfg.anzahl ? ' von ' + cfg.anzahl + ' Turnieren' : gespielt.length === 1 ? ' Turnier' : ' Turnieren') + '</small></h4>' + drei(z.slice(0, 3), r => r.summe, z[0].summe);
+            } else if (bereit(l) && l.spieler.length) stand = '<h4>Letztes Turnier <small>' + esc(kurzDatum(l.start)) + '</small></h4>' + drei(l.spieler.slice(0, 3), p => p.punkte, l.spieler[0].punkte);
+            else if (l || live) stand = '<p class="ot-sk-warte">Rangliste wird geladen …</p>';
+            const sieger = cfg.wertung && !live && bereit(l) && l.spieler[0];
+            const team = teamUrl((s.teams && s.teams.get((n || {}).id)) || cfg.team || (n || {}).nurTeam);
+            const status = live ? '<p class="ot-sk-lage live"><span class="ot-live-punkt" aria-hidden="true"></span><span><b>Läuft gerade</b> ' + esc(live.name) + '</span></p>'
+                : n ? '<p class="ot-sk-lage"><span><b>Nächstes Turnier</b> ' + esc(datumText(n.start)) + '<em>' + bisStartText(n.start) + (n.spielerZahl ? ' · ' + n.spielerZahl + ' angemeldet' : '') + '</em></span></p>'
+                    : '<p class="ot-sk-lage"><span><b>Nächstes Turnier</b> ' + (cfg.anzahl && gespielt.length >= cfg.anzahl ? 'Serie abgeschlossen' : 'Termin folgt') + '</span></p>';
+            const knopf = (url, text, gold, neu) => '<a class="' + (gold ? 'zr-verweis-knopf' : 'ot-knopf') + '" href="' + esc(url) + '"' + (neu ? ' target="_blank" rel="noopener"' : '') + '>' + text + '</a>';
+            return (cfg.bild ? '<div class="ot-sk-bild" style="' + bildStil(cfg.bild) + '" aria-hidden="true"></div>' : '')
+                + '<div class="ot-sk-inhalt"><h3><a href="' + seite(s) + '">' + esc(cfg.serie) + '</a></h3>' + status + stand
+                + (sieger ? '<p class="ot-sk-sieger">Zuletzt gewann <b>' + esc(sieger.name) + '</b> am ' + esc(kurzDatum(l.start)) + '.</p>' : '')
+                + '<div class="ot-sk-knoepfe">' + (live ? knopf(seite(s, '&turnier=' + live.id), 'Live zuschauen', true) + knopf(live.url, 'Mitspielen ↗', false, true)
+                    : n ? knopf(n.url, 'Auf Lichess anmelden ↗', true, true) + (team ? knopf(team, 'Team beitreten ↗', false, true) : '') : '')
+                + knopf(seite(s), 'Zur Serie →', !live && !n) + (!live && !n && l ? knopf(seite(s, '&turnier=' + l.id), 'Rückblick', false) : '') + '</div></div>';
+        }
+        feld.innerHTML = '<div class="ot-sk-raster' + (zeig.length === 1 ? ' eine' : '') + '">' + zeig.map(s => '<article class="glass-card ot-sk' + (s.live ? ' live' : '') + '" data-serie="' + esc(s.id) + '"></article>').join('') + '</div>';
+        const raster = feld.firstChild, male = s => { const e = raster.children[zeig.indexOf(s)]; if (e) { e.classList.toggle('live', !!s.live); const h = karte(s); if (e._h !== h) { e._h = h; e.innerHTML = h; } } };
+        zeig.forEach(male);
+        async function laden(s) {
+            for (const t of s.turniere.filter(x => x.status !== 'geplant' && (!s.cfg.wertung || !x.weitere || x === s.live)).reverse()) {
+                // Ohne Wertung genuegen das laufende und das letzte Turnier.
+                if (!s.cfg.wertung && t !== s.live && t !== s.letztes) continue;
+                try { if (!t.spieler) await ranglisteLaden(t); if (t.status === 'fertig' && !t.partien && t.spielerZahl <= PRUEFEN_BIS) await partienLaden(t); } catch (e) { /* dann ohne Stand */ }
+            }
+            male(s);
+        }
+        for (const s of zeig) await laden(s);
+        // Eine einzelne Serie hat Platz daneben: Einladung zum Zeitraffer.
+        if (zeig.length === 1 && feld.isConnected) {
+            const s = zeig[0], m = serienModell(s.turniere.filter(t => !t.weitere), s.cfg, s.cfg.streich) || (s.letztes && turnierModell(s.letztes));
+            if (m && m.personen.length > 1) {
+                const v = RennVerweis(m);
+                delete v.dataset.otRennenAuf;
+                v.addEventListener('click', () => { location.href = seite(s, m.id === 'serie' ? '&bereich=statistik' : '&turnier=' + s.letztes.id + '&reiter=statistik'); });
+                raster.appendChild(v);
+            } else raster.classList.add('allein');
+        }
+        // Von selbst aktuell, solange die Seite sichtbar ist: Laufendes jede Minute, ein Start puenktlich.
+        let uhr = null, holt = false;
+        function planen() {
+            clearTimeout(uhr);
+            if (document.hidden || !feld.isConnected) return;
+            const faellig = zeig.flatMap(s => s.live ? [60000] : s.naechstes ? [Math.max(15000, zeit(s.naechstes) - Date.now() + 5000)] : []);
+            if (faellig.length) uhr = setTimeout(takt, Math.min(600000, ...faellig));
+        }
+        async function takt() {
+            if (holt) return;
+            holt = true;
+            for (const s of zeig) {
+                const t = s.live || (s.naechstes && zeit(s.naechstes) <= Date.now() ? s.naechstes : null);
+                if (t) try { await turnierAuffrischen(t, false); lage(s); await laden(s); } catch (e) { /* beim naechsten Mal */ }
+                male(s);
+            }
+            holt = false; planen();
+        }
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (zeig.some(s => s.live)) takt(); else planen(); } });
+        planen();
+    }
+
     let hubInstanz = null;
     const einzelneSerien = [];
     function start() {
@@ -3796,6 +3905,13 @@
 
     // Fuer Tests und fuer Seiten, die den Block erst spaeter einsetzen.
     window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, personenStatistik, rekorde, eroeffnungDeutsch, arenaPunkte, turnierModell, serienModell, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
+
+    document.querySelectorAll('.ot-start:not([data-ot-gestartet])').forEach(q => { 
+        // Auf der Turnierseite steckt die Startseite unsichtbar mit im Dokument: dort nichts laden.
+        const heim = q.closest('#home-content');
+        if (heim && heim.style.display === 'none') return;
+        q.dataset.otGestartet = '1'; startseite(q);
+    });
 
     // pages.csv laedt dieses Skript erst, NACHDEM der Inhalt eingesetzt ist.
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

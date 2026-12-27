@@ -192,17 +192,6 @@
                 </div>
             </section>
 
-            <!-- Tournaments Section -->
-            <section id="tournaments" class="section glass-section">
-                <div class="container">
-                    <h2 class="section-title">Aktuelle <span class="accent">Turniere</span></h2>
-                    <div id="tournaments-container" class="tournaments-grid">
-                        <!-- Tournaments will be injected here -->
-                    </div>
-                    <div id="tournaments-load-more" style="text-align: center; margin-top: 2.5rem;"></div>
-                </div>
-            </section>
-
             <!-- Online-Turniere: die laufenden Serien aus data/online-turniere.csv. Das Skript lädt erst
                  beim Hinscrollen. Version wie in pages.csv. Ohne aktuelle Serie verschwindet der Bereich. -->
             <section id="online-serien" class="section glass-section" data-skripte="js/online-turniere.js?v=30">
@@ -227,6 +216,17 @@
                     });
                 })();
             </script>
+
+            <!-- Tournaments Section -->
+            <section id="tournaments" class="section glass-section">
+                <div class="container">
+                    <h2 class="section-title">Aktuelle <span class="accent">Turniere</span></h2>
+                    <div id="tournaments-container" class="tournaments-grid">
+                        <!-- Tournaments will be injected here -->
+                    </div>
+                    <div id="tournaments-load-more" style="text-align: center; margin-top: 2.5rem;"></div>
+                </div>
+            </section>
 
             <!-- Teams Section (Floating Field) (Verein) -->
             <section id="teams" class="section glass-section">

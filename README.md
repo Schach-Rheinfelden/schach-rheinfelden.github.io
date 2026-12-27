@@ -897,7 +897,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=24"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=25"></script>
 ```
 
 ### Was Besucher sehen
@@ -931,6 +931,16 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 * Ab zwei Turnieren zeigt der **Verlauf** den Platz nach jedem Turnier; eine Linie antippen hebt sie hervor.
 * **Wer kann noch gewinnen?** Jeder bekommt rechnerisch in allen restlichen Turnieren die Höchstpunkte, die anderen keine. Streichresultate sind auf den Schluss gerechnet. Nur bei der Zählweise *Platzierung*.
 
+### Statistik
+
+Bereich **📊 Statistik** über die ganze Serie, dazu ein Reiter **Statistik** in jedem Turnier. Alles wird im Browser aus den Partien gerechnet, es ist nichts zu pflegen.
+
+* **Kennzahlen:** Partien, Züge, Zeit am Brett, Weiss gegen Schwarz.
+* **Rekorde:** genaueste Partie, beide stark gespielt, grösste Überraschung (ab 50 Elo), schnellstes Matt, längste Partie, Nerven aus Stahl (gewonnen mit weniger als 30 Sekunden auf der Uhr), längste Siegesserie (ab 3, auch über Turniere hinweg), ungeschlagen, Mattsiege, Favoritenschreck (Siege gegen 100 Elo Stärkere), Berserk, Fleiss, häufigstes Duell. Bei Gleichstand stehen alle Namen; was nicht vorkommt, fehlt einfach.
+* **Wer spielt wie?** Tabelle nach Quote, Genauigkeit, Siegen, Matt, Überraschungen oder Gegnerstärke, mit wählbarer Mindestzahl Partien. Antippen öffnet die Person mit Bilanz, Gegnern und Eröffnungen.
+* **Eröffnungen** (antippen zeigt die Partien), Partieende und Partielänge.
+* **Genauigkeit:** kommt von Lichess und existiert nur für Partien, bei denen dort jemand die **Computeranalyse** angefordert hat (kostenlos, einmal pro Partie genügt). Ganz unten steht, wie viele analysiert sind, mit Links zu den übrigen. Neue Werte erscheinen spätestens nach drei Stunden. Für den Rekord zählen nur Partien ab 15 Zügen.
+
 ### Countdown-Reiter auf allen anderen Seiten
 
 Auf **jeder Seite ausser der Online-Turniere-Seite** steht am rechten Rand (Handy: unten rechts) ein schmaler Reiter mit Springer und Restzeit, sobald ein Turnier **angekündigt ist oder läuft**:
@@ -951,11 +961,11 @@ Die Adresszeile zeigt immer, was gerade offen ist, und lässt sich kopieren (ode
 | :--- | :--- |
 | Übersicht | `index.html?page=online-turniere` |
 | Serie | `…&serie=jans` |
-| Bereich einer Serie | `…&serie=jans&bereich=spieler` (`gesamt`, `turniere`, `spieler`) |
+| Bereich einer Serie | `…&serie=jans&bereich=spieler` (`gesamt`, `turniere`, `spieler`, `statistik`) |
 | Turnier | `…&serie=jans&turnier=AbCd1234` |
 | Eine Partie | `…&turnier=AbCd1234&partie=XyZ98765` – im Brett per Knopf **Link zur Partie** |
 | Eine Stellung | `…&partie=XyZ98765&zug=24` (Halbzug) – der Knopf heisst dann **Link zur Stellung** |
-| Reiter im Turnier | `…&turnier=AbCd1234&reiter=partien` (`rangliste`, `kreuz`, `partien`) |
+| Reiter im Turnier | `…&turnier=AbCd1234&reiter=partien` (`rangliste`, `kreuz`, `partien`, `statistik`) |
 
 `turnier=` ist die 8-stellige Kennung aus dem Lichess-Link. Unbekannte oder veraltete Links öffnen einfach die Startansicht.
 

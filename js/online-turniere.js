@@ -543,6 +543,7 @@
                     MAX_PARTIEN, (n, roh) => { t.partienGeladen = n; t.partienTeilRoh = roh; if (beiZahl) beiZahl(n); });
                 roh = r.zeilen.map(rohKurz);
                 gekappt = r.gekappt;
+                t.analyseZeit = Date.now();
                 if (t.status === 'fertig' && !t.frisch) cacheSchreiben('g:' + t.uid, { roh, gekappt });
             }
             return partienSetzen(t, roh, gekappt);
@@ -552,7 +553,7 @@
     // Nur das Noetige merken - die Rohdaten sind sonst viermal so gross.
     // Von den Uhren bleibt nur der Schlussstand: abwechselnd Weiss und Schwarz, in Hundertstelsekunden.
     const restzeit = (c, seite) => { if (!Array.isArray(c) || c.length < 2) return null; const i = c.length - 1; return c[i % 2 === seite ? i : i - 1]; };
-    const rohKurz = g => ({ id: g.id, createdAt: g.createdAt, ende: g.lastMoveAt, uhr: [restzeit(g.clocks, 0), restzeit(g.clocks, 1)], status: g.status, winner: g.winner, moves: g.moves, initialFen: g.initialFen, opening: g.opening && { eco: g.opening.eco, name: g.opening.name },
+    const rohKurz = g => ({ id: g.id, createdAt: g.createdAt, ende: g.lastMoveAt, uhr: [restzeit(g.clocks, 0), restzeit(g.clocks, 1)], variant: g.variant, status: g.status, winner: g.winner, moves: g.moves, initialFen: g.initialFen, opening: g.opening && { eco: g.opening.eco, name: g.opening.name },
         players: { white: g.players && g.players.white, black: g.players && g.players.black } });
 
     /** Rohdaten uebernehmen: Partienliste, Runden und wer mitgespielt hat. */
@@ -591,6 +592,19 @@
         const neu = new Map(r.vorzeitig ? alt : []);
         r.zeilen.forEach(g => neu.set(g.id, rohKurz(g)));
         return partienSetzen(t, Array.from(neu.values()), r.gekappt);
+    }
+
+    /** Beendetes Turnier: Sind inzwischen weitere Partien analysiert? true, wenn etwas dazukam. */
+    const ohneAnalyse = t => t.status === 'fertig' && t.partien && !t.partienGekappt && t.roh.size <= 400 && t.partien.some(g => g.genau.white == null);
+    async function analysenNachladen(t) {
+        const zahl = () => t.partien.filter(g => g.genau.white != null).length, vorher = zahl();
+        t.analyseZeit = Date.now();
+        const r = await streamLesen(API + pfad(t) + t.id + '/games' + PARTIEN_FELDER, MAX_PARTIEN);
+        if (r.gekappt || r.zeilen.length < t.roh.size) return false;      // unvollstaendig: lieber das Alte behalten
+        const roh = r.zeilen.map(rohKurz);
+        partienSetzen(t, roh, false);
+        if (!t.frisch) cacheSchreiben('g:' + t.uid, { roh, gekappt: false });
+        return zahl() !== vorher;
     }
 
     /** Stand eines Turniers neu holen. "mitPartien": auch die Partien (wenn es gerade offen ist). */
@@ -1329,6 +1343,341 @@
         return h;
     }
 
+    /* ═══════════════════════════════════════════════════════════════════
+       DAS RENNEN: ein Turnier (Minute fuer Minute bzw. Runde fuer Runde)
+       oder die ganze Serie zum Abspielen, dazu der Platzverlauf.
+       Aussehen wie in der Vereins-Zeitreise (Klassen zr-*, lc-*).
+       ═══════════════════════════════════════════════════════════════════ */
+
+    /**
+     * Arenapunkte je Partie, wie Lichess sie vergibt (ArenaSheet.scala):
+     * Sieg 2, Remis 1; nach zwei Siegen in Folge doppelt, bis einer ausbleibt.
+     * Berserk +1 bei Sieg ab 7 Zuegen. Remis vor Zug 10 zaehlt nichts, das zweite
+     * Remis seit dem letzten Sieg nur, wenn es mindestens 30 Zuege dauerte.
+     */
+    function arenaPunkte(partien, key, serien) {
+        const LANG = { antichess: 40, crazyhouse: 40, kingOfTheHill: 40, threeCheck: 20, atomic: 20, racingKings: 20 };
+        const bisher = [];   // 'S' | 'R' | 'N', neueste zuletzt
+        return partien.map(g => {
+            const f = schluessel((g.players.white.user || {}).name || (g.players.white.user || {}).id) === key ? 'white' : 'black';
+            const halb = g.moves ? g.moves.trim().split(/\s+/).filter(Boolean).length : 0, l = bisher.length;
+            const heiss = serien && bisher[l - 1] === 'S' && bisher[l - 2] === 'S';
+            let p = 0, e = 'N';
+            if (g.winner === f) { e = 'S'; p = (heiss ? 4 : 2) + (g.players[f].berserk && halb >= 14 ? 1 : 0); }
+            else if (!g.winner) {
+                e = 'R';
+                const seitSieg = bisher.slice(bisher.lastIndexOf('S') + 1);
+                p = halb < 20 ? 0 : heiss ? 2 : seitSieg.includes('R') && halb < (LANG[g.variant] || 60) ? 0 : 1;
+            }
+            bisher.push(e);
+            return { g, f, e, p, heiss: heiss && p > 0 };
+        });
+    }
+
+    const MASSE = { gesamt: ['Gesamtwertung', 'Pkt.'], punkte: ['Punkte', 'Punkte'], siege: ['Siege', 'Siege'], partien: ['Partien', 'Partien'], quote: ['Erfolgsquote', '%'] };
+    const partieZahl = (e, f) => e.reduce((a, x) => a + (x.e === 'S' ? f : x.e === 'R' ? f / 2 : 0), 0);
+
+    /** Stand aus Ereignissen: personen = [{key,name,titel,ev:[{t,e,p}]}] */
+    function standAusEreignissen(personen, t, mass) {
+        const l = [];
+        personen.forEach(q => {
+            const ev = q.ev.filter(x => x.t <= t + 1e-6), n = ev.length;
+            if (!n) return;
+            const siege = ev.filter(x => x.e === 'S').length, punkte = ev.reduce((a, x) => a + x.p, 0);
+            l.push({ q, n, siege, w: mass === 'siege' ? siege : mass === 'partien' ? n : mass === 'quote' ? partieZahl(ev, 100) / n : punkte });
+        });
+        return ordne(l, mass);
+    }
+    function ordne(l, mass) {
+        l.sort((a, b) => (b.w - a.w) || (mass === 'quote' ? b.n - a.n : b.siege - a.siege) || (a.n - b.n) || a.q.name.localeCompare(b.q.name, 'de'));
+        l.forEach((e, i) => { e.rang = i && Math.abs(l[i - 1].w - e.w) < 1e-9 ? l[i - 1].rang : i + 1; });
+        return l;
+    }
+
+    /** Ein Turnier als Rennen. null, solange nichts gespielt ist. */
+    function turnierModell(t) {
+        if (!t.roh || !t.spieler || !t.partien || t.partienGekappt) return null;
+        const start = new Date(t.start).getTime(), arena = t.typ === 'arena', runde = new Map(t.partien.map(g => [g.id, g.runde]));
+        const alle = Array.from(t.roh.values()).filter(g => !['created', 'started', 'aborted'].includes(g.status)).sort((a, b) => a.createdAt - b.createdAt);
+        const wer = g => ['white', 'black'].map(f => { const u = g.players[f] && g.players[f].user; return u ? schluessel(u.name || u.id) : ''; });
+        const zeit = g => arena ? Math.max(0, (g.ende || g.createdAt) - start) / 60000 : runde.get(g.id) || 1;
+        const jetzt = (Date.now() - start) / 60000, letzte = Math.max(0, ...alle.map(zeit));
+        const max = arena ? (t.status === 'laeuft' ? Math.max(1, Math.min(t.minuten || jetzt, Math.max(jetzt, letzte))) : Math.max(1, t.minuten || letzte)) : Math.max(1, ...Array.from(runde.values()).map(Number));
+        const personen = t.spieler.map(p => {
+            const meine = alle.filter(g => wer(g).includes(p.key));
+            const ev = arena ? arenaPunkte(meine, p.key, !t.regeln || t.regeln.serien !== false)
+                : meine.map(g => { const f = wer(g)[0] === p.key ? 'white' : 'black', e = !g.winner ? 'R' : g.winner === f ? 'S' : 'N'; return { g, f, e, p: e === 'S' ? 1 : e === 'R' ? 0.5 : 0 }; });
+            ev.forEach(x => { x.t = Math.min(max, zeit(x.g)); });
+            // Kampflos ist kein Spiel: zaehlt fuer die Punkte, nicht fuer Siege und Partien.
+            return { key: p.key, name: p.name, titel: p.titel, p, ev };
+        });
+        if (!personen.some(q => q.ev.length)) return null;
+        const genau = personen.every(q => Math.abs(q.ev.reduce((a, x) => a + x.p, 0) - q.p.punkte) < 1e-6);
+        const ende = t.status === 'fertig';
+        const schritte = arena ? (() => { const s = [5, 10, 15, 20, 30, 60, 120].find(x => max / x <= 8) || max / 8, l = []; for (let x = s; x < max - s * 0.3; x += s) l.push(x); l.push(max); return l; })() : Array.from({ length: max }, (_, i) => i + 1);
+        return {
+            id: t.uid, name: t.name, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte,
+            dauer: arena ? 22 : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, Math.min(...personen.flatMap(q => q.ev.map(x => x.t))) - max * 0.03) : 0.7,
+            gross: x => arena ? Math.min(Math.ceil(max), Math.ceil(x - 1e-6)) + '′' : String(Math.min(max, Math.max(1, Math.floor(x + 1e-6)))),
+            klein: x => ende && x >= max - 1e-6 ? 'Endstand' : arena ? 'Minute' : 'Runde',
+            schritt: x => arena ? Math.round(x) + '′' : 'R' + x,
+            satz: x => arena ? 'Minute ' + Math.ceil(x) : 'Runde ' + Math.floor(x),
+            stand(x, mass) {
+                // Am Schluss gilt der Schlussstand von Lichess, auch bei Punktgleichheit.
+                if (ende && mass === 'punkte' && x >= max - 1e-6) return personen.filter(q => q.p).map(q => ({ q, w: q.p.punkte, rang: q.p.rang, n: q.ev.length }));
+                return standAusEreignissen(mass === 'punkte' ? personen : personen.map(q => Object.assign({}, q, { ev: q.ev.filter(v => v.g.status !== 'noStart') })), x, mass);
+            },
+            ticker(x) {
+                const l = [];
+                personen.forEach(q => q.ev.forEach(v => { if (v.t <= x + 1e-6 && v.g.status !== 'noStart' && (v.e === 'S' || (v.e === 'R' && v.f === 'white'))) l.push(v); }));
+                const n = (g, f) => (g.players[f].user || {}).name || '?';
+                return l.sort((a, b) => (b.t - a.t) || (b.g.createdAt - a.g.createdAt)).slice(0, 3).map(v => ({
+                    id: v.g.id, zeit: arena ? Math.ceil(v.t) + '′' : 'R' + v.t,
+                    html: v.e === 'R' ? '<b>' + esc(n(v.g, 'white')) + '</b> und <b>' + esc(n(v.g, 'black')) + '</b> trennen sich remis'
+                        : '<b>' + esc(n(v.g, v.f)) + '</b> schlägt <b>' + esc(n(v.g, anderer(v.f))) + '</b>' + (arena ? ' <span>+' + v.p + (v.heiss ? ' 🔥' : '') + '</span>' : '')
+                }));
+            }
+        };
+    }
+
+    /** Die Serie als Rennen: ein Schritt je beendetem Turnier. */
+    function serienModell(turniere, cfg, streich) {
+        const l = turniere.filter(t => t.status === 'fertig' && t.spieler && t.partien).sort((a, b) => new Date(a.start) - new Date(b.start));
+        if (l.length < 2) return null;
+        const pers = new Map();
+        l.forEach((t, i) => t.spieler.forEach(p => {
+            if (!pers.has(p.key)) pers.set(p.key, { key: p.key, name: p.name, titel: p.titel, ev: [], punkte: [] });
+            pers.get(p.key).punkte.push({ t: i + 1, p: p.punkte });
+        }));
+        l.forEach((t, i) => t.partien.forEach(g => ['white', 'black'].forEach(f => {
+            const q = pers.get(g[f].key);
+            if (q) q.ev.push({ t: i + 1, p: 0, e: g.ergebnis === 'draw' ? 'R' : g.ergebnis === f ? 'S' : 'N' });
+        })));
+        const personen = Array.from(pers.values()), je = new Map();
+        const gesamt = k => { if (!je.has(k)) je.set(k, k < 1 ? [] : gesamtwertung(l.slice(0, k), cfg, 'platz', streich).zeilen.map(r => ({ q: pers.get(r.key), w: r.summe, rang: r.rang, n: r.teil, siege: r.siege }))); return je.get(k); };
+        const nr = x => Math.min(l.length, Math.max(1, Math.floor(x + 1e-6)));
+        return {
+            id: 'serie', name: 'Ganze Serie', personen, max: l.length, genau: true, schritte: l.map((_, i) => i + 1),
+            masse: (cfg.wertung ? ['gesamt'] : []).concat('punkte', 'siege', 'partien', 'quote'), dauer: Math.max(6, l.length * 2.4), anfang: 0.7,
+            gross: x => '#' + l[nr(x) - 1].nr, klein: x => l[nr(x) - 1].name, schritt: x => '#' + l[x - 1].nr, satz: x => 'Turnier ' + l[nr(x) - 1].nr,
+            stand(x, mass) {
+                const k = Math.floor(x + 1e-6);
+                if (mass === 'gesamt') return gesamt(k).slice();
+                if (mass !== 'punkte') return standAusEreignissen(personen, k, mass);
+                return ordne(personen.map(q => { const p = q.punkte.filter(y => y.t <= k), ev = q.ev.filter(y => y.t <= k); return { q, n: p.length, siege: ev.filter(y => y.e === 'S').length, w: p.reduce((a, y) => a + y.p, 0) }; }).filter(e => e.n), mass);
+            },
+            ticker: () => []
+        };
+    }
+
+    /** Platzverlauf: Spalten = Schritte, in den Punkten steht der Rang. */
+    function platzSvg(m, mass, folge, breite, an) {
+        const staende = m.schritte.map(s => new Map(m.stand(s, mass).map((e, i) => [e.q.key, { platz: i + 1, rang: e.rang }])));
+        const schluss = m.stand(m.max, mass), wer = schluss.slice(0, 12), f = folge && schluss.find(e => e.q.key === folge);
+        if (f && !wer.includes(f)) wer[wer.length - 1] = f;
+        const n = m.schritte.length, W = Math.max(280, breite || 700), eng = W < 460, lang = eng ? 13 : 22, rechts = eng ? 110 : 180, links = 16, zh = 36, r = 10;
+        const hoch = Math.min(16, Math.max(...wer.map(e => Math.max(...staende.map(s => (s.get(e.q.key) || { platz: 0 }).platz))))), H = hoch * zh + 30;
+        const X = i => links + (n > 1 ? i / (n - 1) : 1) * (W - rechts - links), Y = p => 4 + (Math.min(p, hoch) - 0.5) * zh, kurz = s => s.length > lang ? s.slice(0, lang - 1) + '…' : s;
+        const spalte = m.schritte.reduce((a, s, i) => s <= an + 1e-6 ? i : a, 0), eigen = folge || (wer[0] && wer[0].q.key);
+        const linie = e => {
+            const pt = staende.map((s, i) => Object.assign({ i }, s.get(e.q.key))).filter(q => q.platz);
+            const d = pt.map((q, k) => { const x = X(q.i), y = Y(q.platz); if (!k) return 'M' + x + ',' + y; const v = pt[k - 1], mx = (X(v.i) + x) / 2; return 'C' + mx + ',' + Y(v.platz) + ' ' + mx + ',' + y + ' ' + x + ',' + y; }).join('');
+            return '<g class="lc-linie' + (e.q.key === eigen ? ' eigen fokus' : '') + '" data-r-person="' + esc(e.q.key) + '"><title>' + esc(e.q.name) + '</title><path class="greif" d="' + d + '"/><path d="' + d + '"/>'
+                + pt.map(q => '<circle cx="' + X(q.i) + '" cy="' + Y(q.platz) + '" r="' + r + '"/><text class="z" x="' + X(q.i) + '" y="' + (Y(q.platz) + 4) + '" text-anchor="middle">' + q.rang + '</text>').join('')
+                + '<text x="' + (X(n - 1) + r + 9) + '" y="' + (Y(staende[n - 1].get(e.q.key).platz) + 4) + '">' + esc(kurz(e.q.name)) + '</text></g>';
+        };
+        return '<svg class="lc-verlauf raenge" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Platz im Verlauf"><rect class="jetzt" x="' + (X(spalte) - 14) + '" y="0" width="28" height="' + (hoch * zh + 6) + '" rx="14"/>'
+            + wer.slice().sort((a, b) => (a.q.key === eigen) - (b.q.key === eigen)).map(linie).join('')
+            + m.schritte.map((s, i) => '<text class="ot-r-schritt' + (i === spalte ? ' an' : '') + '" data-r-schritt="' + s + '" x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(m.schritt(s)) + '</text>').join('') + '</svg>';
+    }
+
+    /** Die Tafel selbst. Ein Element, das beim Neuzeichnen der Seite erhalten bleibt. */
+    function RennTafel(waehlen) {
+        const wurzel = document.createElement('section');
+        wurzel.className = 'zeitreise ot-rennen';
+        wurzel.setAttribute('aria-label', 'Rennen');
+        const z = { m: null, t: 0, mass: 'punkte', ansicht: 'rennen', spielt: false, tempo: 1, folge: '' };
+        let optionen = [], takt = 0, letzte = 0, sprung = true, max = 1, bremse = 0, vorne = '', regent = [], stand1 = '', ton = new Map(), breite1 = 0;
+        const balken = new Map(), teil = k => wurzel.querySelector('[data-r="' + k + '"]'), eng = () => wurzel.clientWidth > 0 && wurzel.clientWidth < 560;
+        const farbe = k => 'hsl(' + (ton.get(k) || 0) + ' 58% 42%)';
+        const kopf = (q, g) => {
+            const teile = q.name.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[\s_\-.]+/).filter(x => /[a-z]/i.test(x));
+            const b = (teile.length > 1 ? teile[0][0] + teile[1][0] : (teile[0] || q.name).slice(0, 2)).toUpperCase();
+            return '<span class="bl-avatar bl-avatar-leer" style="width:' + g + 'px;height:' + g + 'px;font-size:' + Math.round(g * 0.4) + 'px">' + esc(b) + '</span>';
+        };
+        const wertText = e => z.mass === 'quote' ? (Math.round(e.w * 10) / 10).toFixed(1).replace('.', ',') + ' %' : pkt(e.w);
+
+        function bauen() {
+            const m = z.m, schalter = (k, l) => '<button type="button" data-r-ansicht="' + k + '" class="' + (z.ansicht === k ? 'aktiv' : '') + '" aria-pressed="' + (z.ansicht === k) + '">' + l + '</button>';
+            balken.clear(); sprung = true; stand1 = '';
+            wurzel.innerHTML = '<div class="ot-r-kopf"><h3 class="ot-mittel">' + (z.ansicht === 'rennen' ? 'Das Rennen' : 'Platz im Verlauf') + '</h3>'
+                + (m.schritte.length > 1 ? '<div class="zr-schalter" role="group" aria-label="Darstellung">' + schalter('rennen', 'Rennen') + schalter('platz', 'Platzverlauf') + '</div>' : '')
+                + (optionen.length > 1 ? '<label class="zr-wahl"><span>Zeige</span><select data-r="wahl">' + optionen.map(o => '<option value="' + esc(o.id) + '"' + (o.id === m.id ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('') + '</select></label>' : '') + '</div>'
+                + '<div class="zr-werte" role="group" aria-label="Worum geht es?">' + m.masse.map(k => '<button type="button" class="ot-pille' + (k === z.mass ? ' aktiv' : '') + '" data-r-mass="' + k + '" aria-pressed="' + (k === z.mass) + '">' + MASSE[k][0] + '</button>').join('') + '</div>'
+                + '<div class="zr-buehne glass-card">' + (z.ansicht === 'rennen'
+                    ? '<div class="zr-jahr" aria-hidden="true"><b></b><small></small></div><div class="zr-bahn ' + (z.mass === 'gesamt' ? 'punkte' : z.mass) + '" data-r="bahn"></div><p class="zr-leer" hidden>Gleich geht es los …</p><div class="zr-moment" data-r="moment" aria-hidden="true"></div>'
+                    : '<div data-r="platz"></div>') + '</div>'
+                + '<div class="zr-pult glass-card"><div class="zr-pult-oben"><button type="button" class="zr-play" data-r-knopf="play"></button>'
+                + '<div class="zr-zeit"><div class="zr-regent" data-r="regent"></div><input type="range" min="0" max="' + m.max + '" step="0.01" data-r="regler" aria-label="Zeitpunkt"><div class="zr-marken" aria-hidden="true">' + marken() + '</div></div>'
+                + '<button type="button" class="zr-tempo" data-r-knopf="tempo" title="Tempo ändern"></button></div>'
+                + '<p class="zr-regent-text">Der farbige Streifen zeigt, wer vorne lag. Antippen springt dorthin.' + (m.genau ? '' : ' Zwischenstände sind hier näherungsweise, der Endstand stimmt.') + '</p></div>'
+                + '<ul class="ot-r-ticker" data-r="ticker" aria-live="off"></ul>';
+            fuehrung(); pult(); male(0);
+        }
+        function marken() {
+            const m = z.m, l = m.schritte.filter((s, i) => m.schritte.length <= 9 || i % 2 || i === m.schritte.length - 1);
+            return l.map(s => '<span style="left:' + s / m.max * 100 + '%">' + esc(m.schritt(s)) + '</span>').join('');
+        }
+        /** Wer lag wann vorne? Geprueft an jedem Zeitpunkt, an dem sich etwas aendert. */
+        function fuehrung() {
+            const m = z.m, zeiten = Array.from(new Set(m.personen.flatMap(q => q.ev.map(e => e.t)))).sort((a, b) => a - b);
+            regent = [];
+            zeiten.forEach(t => {
+                const e = m.stand(Math.min(t, m.max - (m.id === 'serie' ? 0 : 1e-3)), z.mass)[0], k = e ? e.q.key : '', v = regent[regent.length - 1];
+                if (v) v.bis = t;
+                if (!v || v.key !== k) regent.push({ key: k, name: e ? e.q.name : '', von: t, bis: m.max });
+            });
+            if (regent.length) regent[regent.length - 1].bis = m.max;
+            // In Schritten gezaehlt (Runde, Turnier) gehoert ein Schritt dem, der nach ihm vorne steht.
+            const ganz = m.schritte.length === m.max && m.schritte[0] === 1;
+            const von = i => ganz ? (i ? regent[i].von - 1 : 0) : regent[i].von, bis = i => i < regent.length - 1 ? von(i + 1) : m.max;
+            teil('regent').innerHTML = (regent.length && von(0) > 0 ? '<span style="flex:' + von(0) + '"></span>' : '') + regent.map((q, i) => '<button type="button" data-r-regent="' + q.von + '" style="flex:' + Math.max(0.001, bis(i) - von(i)) + ';background:' + farbe(q.key) + '" title="' + esc(q.name) + '" aria-label="' + esc('Spitze ab ' + m.satz(q.von) + ': ' + q.name) + '"><span>' + ((bis(i) - von(i)) / m.max > 0.16 ? esc(q.name) : '') + '</span></button>').join('');
+        }
+        function pult() {
+            const p = wurzel.querySelector('[data-r-knopf="play"]'), r = teil('regler'), t = wurzel.querySelector('[data-r-knopf="tempo"]');
+            if (!p) return;
+            p.textContent = z.spielt ? '❚❚' : '▶'; p.classList.toggle('laeuft', z.spielt);
+            p.setAttribute('aria-label', z.spielt ? 'Anhalten' : z.t >= z.m.max ? 'Rennen von vorne starten' : 'Weiterspielen');
+            t.textContent = String(z.tempo).replace('.', ',') + '×'; t.setAttribute('aria-label', 'Tempo ' + t.textContent + ', ändern');
+            r.value = z.t; r.style.setProperty('--fuell', z.t / z.m.max * 100 + '%'); r.setAttribute('aria-valuetext', z.m.satz(z.t));
+        }
+        function maleTicker() {
+            const l = z.m.ticker(z.t), k = l.map(x => x.id).join();
+            if (k === stand1) return;
+            stand1 = k;
+            teil('ticker').innerHTML = l.map(x => '<li><button type="button" data-ot-brett="' + esc(x.id) + '"><time>' + x.zeit + '</time><span>' + x.html + '</span></button></li>').join('');
+        }
+        /** Ein Bild. dt = 0: sofort hinstellen, ohne Gleiten. Gibt zurueck, ob alles ruht. */
+        function male(dt) {
+            maleTicker();
+            if (z.ansicht === 'platz') {
+                const sp = z.m.schritte.reduce((a, s, i) => s <= z.t + 1e-6 ? i : a, 0), ziel = teil('platz'), k = [sp, z.folge, z.mass, ziel.clientWidth].join('|');
+                if (ziel.dataset.k !== k) { ziel.dataset.k = k; ziel.innerHTML = platzSvg(z.m, z.mass, z.folge, ziel.clientWidth, z.t); }
+                return true;
+            }
+            const stand = z.m.stand(z.t, z.mass), alle = z.m.personen.length, zeilen = Math.max(1, Math.min(12, alle)), hoehe = eng() ? 36 : 42, kasten = teil('bahn');
+            const oben = stand.slice(0, zeilen), verfolgt = z.folge && stand.find(e => e.q.key === z.folge);
+            if (verfolgt && !oben.includes(verfolgt)) oben[zeilen - 1] = verfolgt;
+            const weich = dt && !sprung ? 1 - Math.exp(-dt * 0.0085) : 1, ziel = z.mass === 'quote' ? 100 : oben.length ? Math.max(oben[0].w, 4) : 1;
+            max += (ziel - max) * weich;
+            kasten.style.height = zeilen * hoehe + 'px';
+            const breite = Math.max(200, kasten.clientWidth || 900), rand = eng() ? 26 : 34, kg = hoehe - 10, platz = breite - rand, da = new Set();
+            let ruht = Math.abs(ziel - max) < 0.02;
+            oben.forEach((e, i) => {
+                const k = e.q.key, y = i * hoehe;
+                da.add(k);
+                let q = balken.get(k);
+                if (!q) {
+                    const b = document.createElement('button');
+                    b.type = 'button'; b.className = 'zr-balken'; b.dataset.rPerson = k;
+                    b.innerHTML = '<span class="zr-rang"></span><span class="zr-stab" style="background:' + farbe(k) + '"></span><span class="zr-kopf">' + kopf(e.q, kg) + '</span><span class="zr-text"><b>' + esc(e.q.name) + '</b><i></i></span>';
+                    kasten.appendChild(b);
+                    q = { el: b, y: sprung || !dt ? y : zeilen * hoehe, v: sprung || !dt ? e.w : 0, rang: b.children[0], stab: b.children[1], kopf: b.children[2], text: b.children[3] };
+                    q.zahl = q.text.lastChild; q.zb = z.mass === 'quote' ? 66 : 40; q.nb = q.text.firstChild.offsetWidth || 100;
+                    balken.set(k, q);
+                }
+                q.y += (y - q.y) * weich; if (Math.abs(y - q.y) < 0.4) q.y = y; else ruht = false;
+                q.v += (e.w - q.v) * weich; if (Math.abs(e.w - q.v) < 0.02) q.v = e.w; else ruht = false;
+                const l = Math.max(kg + 4, platz * Math.min(1, q.v / (max || 1))), ganz = q.nb + q.zb, frei = l - kg - 14;
+                const innen = l > ganz + kg + (q.innen ? 6 : 18) || platz - l - 8 < ganz, knapp = innen && frei < ganz, geteilt = knapp && frei >= q.nb && platz - l - 8 >= q.zb - 8;
+                q.innen = innen;
+                q.el.style.transform = 'translateY(' + q.y.toFixed(1) + 'px)'; q.el.style.height = hoehe + 'px'; q.el.style.opacity = '1'; q.el.style.zIndex = k === z.folge ? 200 : 150 - i;
+                q.stab.style.width = l.toFixed(1) + 'px';
+                q.kopf.style.transform = 'translateX(' + (rand + l - kg - 2).toFixed(1) + 'px)';
+                q.text.style.transform = geteilt ? 'translateX(' + (rand + l - kg - 10 - q.nb) + 'px)' : innen ? 'translateX(' + (rand + l - kg - 10) + 'px) translateX(-100%)' : 'translateX(' + (rand + l + 8) + 'px)';
+                q.text.classList.toggle('innen', innen); q.text.classList.toggle('geteilt', geteilt);
+                q.text.style.gap = geteilt ? kg + 18 + 'px' : ''; q.text.firstChild.style.maxWidth = knapp && !geteilt ? Math.max(30, Math.round(frei - q.zb)) + 'px' : '';
+                const wt = wertText(e); if (q.zahl.textContent !== wt) q.zahl.textContent = wt;
+                q.rang.textContent = e.rang; q.el.classList.toggle('erster', e.rang === 1); q.el.classList.toggle('verfolgt', k === z.folge);
+                q.el.setAttribute('aria-label', 'Rang ' + e.rang + ': ' + e.q.name + ', ' + wt + (z.mass === 'quote' ? '' : ' ' + MASSE[z.mass][1]) + '. Antippen zum Verfolgen.');
+            });
+            balken.forEach((q, k) => {
+                if (da.has(k)) return;
+                q.y += (zeilen * hoehe - q.y) * weich; q.el.style.transform = 'translateY(' + q.y.toFixed(1) + 'px)'; q.el.style.opacity = '0';
+                if (!dt || sprung || Math.abs(zeilen * hoehe - q.y) < 1) { q.el.remove(); balken.delete(k); } else ruht = false;
+            });
+            sprung = false;
+            wurzel.querySelector('.zr-leer').hidden = !!oben.length;
+            const j = wurzel.querySelector('.zr-jahr'); j.children[0].textContent = z.m.gross(z.t); j.children[1].textContent = z.m.klein(z.t);
+            if (z.spielt) moment(stand);
+            return ruht;
+        }
+        /** Fuehrungswechsel gross zeigen und kurz abbremsen - nur wer allein vorne liegt. */
+        function moment(stand) {
+            const e = stand[0];
+            if (!e || (stand[1] && stand[1].rang === 1) || e.q.key === vorne) return;
+            const erst = !vorne; vorne = e.q.key;
+            if (erst) return;
+            bremse = 1500;
+            const el = teil('moment');
+            el.innerHTML = '<div>' + kopf(e.q, eng() ? 48 : 66) + '<p><small>👑 Neue Nummer 1</small><b>' + esc(e.q.name) + '</b></p></div>';
+            el.classList.remove('an'); void el.offsetWidth; el.classList.add('an');
+        }
+        function bild(jetzt) {
+            takt = 0;
+            if (!wurzel.isConnected || !z.m) { z.spielt = false; letzte = 0; return; }
+            const dt = letzte ? Math.min(60, jetzt - letzte) : 16; letzte = jetzt;
+            if (z.spielt) {
+                bremse = Math.max(0, bremse - dt);
+                z.t = Math.min(z.m.max, z.t + dt / 1000 * z.m.max / z.m.dauer * z.tempo * (bremse ? 0.1 : 1));
+                if (z.t >= z.m.max) z.spielt = false;
+                pult();
+            }
+            const ruht = male(ruhig() ? 0 : dt);
+            if (z.spielt || !ruht) an(); else letzte = 0;
+        }
+        const an = () => { if (!takt) takt = requestAnimationFrame(bild); };
+        function springe(t) { z.spielt = false; z.t = Math.max(0, Math.min(z.m.max, t)); pult(); an(); }
+        function neu() { z.spielt = false; bauen(); }
+
+        wurzel.addEventListener('click', ev => {
+            const k = ev.target.closest('button, [data-r-person], [data-r-schritt]');
+            if (!k) return;
+            const d = k.dataset;
+            if (d.rAnsicht) { z.ansicht = d.rAnsicht; neu(); }
+            else if (d.rMass) { z.mass = d.rMass; neu(); }
+            else if (d.rRegent !== undefined) springe(Number(d.rRegent));
+            else if (d.rSchritt !== undefined) springe(Number(d.rSchritt));
+            else if (d.rPerson) { z.folge = z.folge === d.rPerson ? '' : d.rPerson; an(); }
+            else if (d.rKnopf === 'tempo') { z.tempo = { 1: 2, 2: 4, 4: 0.5, 0.5: 1 }[z.tempo]; pult(); }
+            else if (d.rKnopf === 'play') {
+                if (z.spielt) z.spielt = false;
+                else { if (z.t >= z.m.max) { z.t = z.m.anfang; sprung = true; } const l = z.m.stand(z.t, z.mass); vorne = l[0] ? l[0].q.key : ''; bremse = 0; letzte = 0; z.spielt = true; }
+                pult(); an();
+            }
+        });
+        wurzel.addEventListener('input', ev => { if (ev.target === teil('regler')) { z.spielt = false; z.t = Number(ev.target.value); pult(); an(); } });
+        wurzel.addEventListener('change', ev => { if (ev.target === teil('wahl')) waehlen(ev.target.value); });
+        window.addEventListener('resize', () => { if (wurzel.isConnected && z.m && wurzel.clientWidth !== breite1) { breite1 = wurzel.clientWidth; sprung = true; an(); } });
+
+        return {
+            el: wurzel, z, regent: () => regent,
+            /** Neue Daten (oder ein anderes Turnier). Steht das Rennen am Schluss, bleibt es am Schluss. */
+            setze(m, auswahl) {
+                const gleich = z.m && z.m.id === m.id, amEnde = !gleich || z.t >= z.m.max - 1e-6, bild1 = q => JSON.stringify([q.max, q.masse, q.personen.map(p => [p.key, p.ev.length, p.p && p.p.punkte])]);
+                const unveraendert = gleich && bild1(z.m) === bild1(m) && JSON.stringify(optionen) === JSON.stringify(auswahl);
+                z.m = m; optionen = auswahl;
+                if (unveraendert) { sprung = true; an(); return; }
+                if (!gleich) { z.folge = ''; z.mass = m.masse[0]; z.spielt = false; }
+                if (!m.masse.includes(z.mass)) z.mass = m.masse[0];
+                if (z.ansicht === 'platz' && m.schritte.length < 2) z.ansicht = 'rennen';
+                if (amEnde) z.t = m.max;
+                ton = new Map(m.stand(m.max, m.masse[0]).map((e, i) => { const h = (i * 137.508 + 205) % 360; return [e.q.key, Math.round(h >= 30 && h <= 66 ? h + 40 : h)]; }));
+                const lief = z.spielt; bauen(); z.spielt = lief; breite1 = wurzel.clientWidth; if (lief) pult(); an();
+            }
+        };
+    }
+
     /** Schlussstellung als kleines Brett, aus Sicht des Siegers. Leer, wenn das Brett nicht folgen kann. */
     function miniBrett(g) {
         if (g._mini !== undefined) return g._mini;
@@ -1521,7 +1870,7 @@
         if (lebt) for (let i = 0; i < 26; i++) konfetti += '<i style="left:' + ((i * 37 + 11) % 100) + '%;--v:' + ((i * 53) % 90) / 100 + 's;--d:' + ((i * 29) % 60 - 30) + 'px;--f:' + ['#d4af37', '#f9d976', '#38bdf8', '#10b981', '#f8fafc'][i % 5] + '"></i>';
         return '<div class="ot-karte ot-podest' + (lebt ? ' lebt' : '') + '" style="--ab:-' + Math.round(seit) + 'ms">' + (konfetti ? '<div class="ot-konfetti" aria-hidden="true">' + konfetti + '</div>' : '')
             + '<div class="ot-podest-reihe">' + stufe(1) + stufe(0) + stufe(2) + '</div>'
-            + '<div class="ot-podest-fuss"><button type="button" class="ot-knopf" data-ot-podestbild>' + SYMBOL.bild + '<span>Als Bild teilen</span></button></div></div>';
+            + '<div class="ot-podest-fuss"><button type="button" class="ot-knopf" data-ot-tab="statistik"><span aria-hidden="true">▶</span> <span>Rennen ansehen</span></button><button type="button" class="ot-knopf" data-ot-podestbild>' + SYMBOL.bild + '<span>Als Bild teilen</span></button></div></div>';
     }
 
     async function podestbild(t, liste) {
@@ -1762,7 +2111,7 @@
             zeichneMitFokus(true);
             el.ansicht.querySelectorAll('.ot-kreuz-scroll, .ot-tabelle-wrap').forEach((x, i) => { if (roll[i]) { x.scrollLeft = roll[i][0]; x.scrollTop = roll[i][1]; } });
         }
-        document.addEventListener('visibilitychange', () => { if (!block.isConnected || !bereit) return; if (!document.hidden) z.turniere.forEach(t => { t.fehlschlaege = 0; }); tafelNeu(); planen(); });
+        document.addEventListener('visibilitychange', () => { if (!block.isConnected || !bereit) return; if (!document.hidden) z.turniere.forEach(t => { t.fehlschlaege = 0; }); tafelNeu(); planen(); analysenHolen(10000); });
 
         /* ── Adresse und Serien-Uebersicht ───────────────────────────── */
         let bereit = false, ersterStand = true, wunsch = null;
@@ -1785,6 +2134,7 @@
             binden: () => binden(),
             sichtbar: () => { if (bereit) { tafelNeu(); planen(); } },
             _takt: { takt, planen, tafel },
+            _rennen: () => rennTafel,
             hatTurnier: tid => links.some(l => l.id === tid)
         };
 
@@ -2386,10 +2736,48 @@
                 + stKpi('Züge', zuege.toLocaleString('de-CH'), 'Ø ' + Math.round(zuege / n) + ' pro Partie')
                 + (dauer ? stKpi('Zeit am Brett', dauerText(dauer), 'Ø ' + dauerText(dauer / mitDauer.length) + ' pro Partie') : '')
                 + '<div class="ot-kpi ot-st-farben"><small>Weiss oder Schwarz?</small>' + farbBalken(w, s, n) + '<span>Weiss ' + pz(w) + ' % · Remis ' + pz(n - w - s) + ' % · Schwarz ' + pz(s) + ' %</span></div></div>'
+                + '<div data-ot-rennplatz></div>'
                 + (rek.length ? '<h3 class="ot-mittel ot-hoehen-titel">Rekorde</h3>' + hoehepunktKarten(rek, feld) : '')
                 + personenTabelle(alle, feld, analysiert.length > 0)
                 + '<div class="ot-zwei">' + eroeffnungsKarte(partien) + endenKarte(partien) + '</div>'
                 + analyseKarte(partien, analysiert);
+            rennenEinsetzen(turniere, einTurnier);
+            analysenHolen(120000);
+        }
+
+        /** Analysen erscheinen nachtraeglich: beim Oeffnen der Statistik, beim Zurueckkehren
+            von Lichess und auf Knopfdruck nachsehen, sonst nie. "alt" = Mindestabstand in ms. */
+        let holtAnalysen = false;
+        async function analysenHolen(alt) {
+            const t0 = aktivesTurnier();
+            if (holtAnalysen || !aktiv() || document.hidden || !(z.bereich === 'statistik' || (t0 && z.tab === 'statistik'))) return;
+            const faellig = (t0 ? [t0] : serie()).filter(t => ohneAnalyse(t) && Date.now() - (t.analyseZeit || 0) >= alt);
+            if (!faellig.length) return;
+            holtAnalysen = true;
+            const k = el.ansicht.querySelector('[data-ot-analysen]');
+            if (k) { k.disabled = true; k.textContent = 'Wird nachgesehen …'; }
+            let neu = false;
+            for (const t of faellig) { try { if (await analysenNachladen(t)) neu = true; } catch (e) { break; } }
+            holtAnalysen = false;
+            if (!block.isConnected) return;
+            if (neu) { zeichneSchonend(); return; }
+            const k2 = el.ansicht.querySelector('[data-ot-analysen]');
+            if (k2) { k2.disabled = false; k2.textContent = 'Nochmals nachsehen'; }
+        }
+
+        /** Rennen einsetzen: das Turnier selbst, in der Serie "Ganze Serie" oder ein einzelnes. */
+        let rennTafel = null;
+        function rennenEinsetzen(turniere, einTurnier) {
+            const platz = el.ansicht.querySelector('[data-ot-rennplatz]');
+            if (!platz) return;
+            const chrono = turniere.slice().sort((a, b) => new Date(b.start) - new Date(a.start)), modelle = [];
+            const ganze = einTurnier ? null : serienModell(turniere, cfg, cfg.streich);
+            if (ganze) modelle.push(ganze);
+            chrono.forEach(t => { const m = turnierModell(t); if (m) { if (!einTurnier) m.name = '#' + t.nr + ' ' + t.name; modelle.push(m); } });
+            if (!modelle.length) { platz.remove(); return; }
+            if (!rennTafel) rennTafel = RennTafel(v => { z.rennWahl = v; zeichneSchonend(); });
+            platz.replaceWith(rennTafel.el);
+            rennTafel.setze(modelle.find(m => m.id === z.rennWahl) || modelle[0], modelle.map(m => ({ id: m.id, name: m.name })));
         }
 
         function personenTabelle(alle, feld, mitGenau) {
@@ -2446,7 +2834,7 @@
             const offen = partien.filter(g => g.genau.white == null).sort((a, b) => b.zugzahl - a.zugzahl);
             if (!offen.length) return '';
             return '<details class="ot-karte ot-st-analyse"' + (z.stAnalyse ? ' open' : '') + '><summary><b>Genauigkeit</b> <span>' + (analysiert.length ? analysiert.length + ' von ' + partien.length + ' Partien sind analysiert' : 'Noch keine Partie ist analysiert') + '</span></summary>'
-                + '<p>Lichess berechnet die Genauigkeit erst, wenn jemand die Computeranalyse anfordert. Das ist kostenlos und geht mit jedem Lichess-Konto: Partie öffnen und unter dem Brett die Computeranalyse anfordern. Einmal pro Partie genügt. Der Wert erscheint danach hier, spätestens nach drei Stunden.</p>'
+                + '<p>Lichess berechnet die Genauigkeit erst, wenn jemand die Computeranalyse anfordert. Das ist kostenlos und geht mit jedem Lichess-Konto: Partie öffnen und unter dem Brett die Computeranalyse anfordern. Einmal pro Partie genügt. Kommst du danach hierher zurück, erscheint der Wert von selbst. Ist die Analyse auf Lichess noch nicht fertig, hilft der Knopf.</p><p><button type="button" class="ot-knopf" data-ot-analysen>Jetzt nachsehen</button></p>'
                 + '<div class="ot-st-offen">' + offen.slice(0, 24).map(g => '<a class="ot-pille" href="https://lichess.org/' + encodeURIComponent(g.id) + '" target="_blank" rel="noopener">' + esc(g.white.name + ' – ' + g.black.name) + ' <small>' + g.zugzahl + ' Züge ↗</small></a>').join('')
                 + (offen.length > 24 ? '<small>… und ' + (offen.length - 24) + ' weitere</small>' : '') + '</div></details>';
         }
@@ -2634,6 +3022,7 @@
             }
             const mehr = x.closest('[data-ot-mehr]');
             if (mehr) { z[mehr.dataset.otMehr] = true; zeichne(); return; }
+            if (x.closest('[data-ot-analysen]')) { analysenHolen(3000); return; }
             const li = x.closest('[data-ot-liste]');
             if (li) { listeOeffnen(li.dataset.otListe); return; }
             const ssp = x.closest('[data-ot-serienspieler]');
@@ -3065,7 +3454,7 @@
     }
 
     // Fuer Tests und fuer Seiten, die den Block erst spaeter einsetzen.
-    window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, personenStatistik, rekorde, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
+    window.OnlineTurniere = { _hub: () => hubInstanz, start, gesamtwertung, linksLesen, Schach, kreuzMatrix, spielerStatistik, hoehepunkte, personenStatistik, rekorde, arenaPunkte, turnierModell, serienModell, wertungsVerlauf, chancen, slug, csvObjekte, serienAusMatrix, teamUrl, bildStil };
 
     // pages.csv laedt dieses Skript erst, NACHDEM der Inhalt eingesetzt ist.
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

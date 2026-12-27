@@ -897,7 +897,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=23"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=24"></script>
 ```
 
 ### Was Besucher sehen
@@ -912,7 +912,7 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 ### Live: Die Seite hält sich selbst aktuell
 
 * Läuft ein Turnier, steht oben **Hier live verfolgen**. Im Turnier erscheinen bis zu **vier Live-Bretter** (die bestplatzierten Partien) mit Uhren; weitere Partien per Antippen, ein Brett führt zu Lichess. Beendete Partien zeigen kurz das Ergebnis und machen der nächsten Platz.
-* Lichess gibt die Züge mit **drei Halbzügen Verzögerung** heraus (gegen Vorsagen) und erlaubt höchstens acht Bretter gleichzeitig **je Internetanschluss**. Schauen im Vereinslokal mehrere über dasselbe WLAN zu, erscheint bei den Letzten ein Hinweis statt der Bretter.
+* Lichess gibt die Züge mit **drei Halbzügen Verzögerung** heraus (gegen Vorsagen). Darum laufen die Uhren nicht im Sekundentakt, sondern zeigen den Stand nach dem gezeigten Zug. Lichess erlaubt höchstens acht Bretter gleichzeitig **je Internetanschluss**. Schauen im Vereinslokal mehrere über dasselbe WLAN zu, erscheint bei den Letzten ein Hinweis statt der Bretter.
 * Rangliste, Kreuztabelle und Partien: alle 15 Sekunden im geöffneten Turnier, sonst jede Minute. Anmeldungen: alle 2 Minuten. Der Start und das Ende (Podest, Gesamtwertung) kommen ebenfalls von selbst.
 * Im Hintergrund (anderer Tab, Handy gesperrt) ruht alles und holt beim Zurückkehren auf.
 * **Nicht** von selbst: neue Zeilen im Blatt `online-turniere` – dafür die Seite neu laden.

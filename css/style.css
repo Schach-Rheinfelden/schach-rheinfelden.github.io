@@ -5669,7 +5669,7 @@ body.light-theme .bl-sparklinie {
    Online-Turniere (js/online-turniere.js) - Lichess-Turnierseite
    ═══════════════════════════════════════════════════════════════════ */
 
-.online-turniere, .ot-modal {   /* die Fenster haengen direkt am body */
+.online-turniere, .ot-modal, .ot-start {   /* die Fenster haengen direkt am body */
     --ot-s: #10b981; --ot-r: #f59e0b; --ot-n: #f43f5e;
     --ot-s-weich: rgba(16, 185, 129, 0.14); --ot-r-weich: rgba(245, 158, 11, 0.14); --ot-n-weich: rgba(244, 63, 94, 0.13);
     --ot-flaeche: rgba(255, 255, 255, 0.03);
@@ -5678,7 +5678,7 @@ body.light-theme .bl-sparklinie {
     max-width: 1200px; margin: 0 auto; color: var(--text-secondary); font-size: 0.95rem;
     font-family: var(--font-main);
 }
-body.light-theme .online-turniere, body.light-theme .ot-modal { --ot-flaeche: rgba(0, 0, 0, 0.025); }
+body.light-theme .online-turniere, body.light-theme .ot-modal, body.light-theme .ot-start { --ot-flaeche: rgba(0, 0, 0, 0.025); }
 .online-turniere:not(.ot-bereit) { font-size: 0; }
 
 .ot-karte {
@@ -7152,6 +7152,25 @@ body.light-theme .tk-tagkarte small { color: #8a6508; }
     .tk-ende-knoepfe .btn, .tk-ende-knoepfe .ot-knopf { padding: 0.5rem 0.9rem; font-size: 0.8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .tk-tag-ende.ok { animation: none; } .tk-motiv:hover { transform: none; } }
+
+/* ==========================================================================
+   STARTSEITE: laufende Online-Serien (js/online-turniere.js, startseite)
+   ========================================================================== */
+#online-serien[hidden] { display: none; }
+.ot-sk-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 1.4rem; } .ot-sk-raster.eine { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); } .ot-sk-raster.allein { grid-template-columns: minmax(0, 760px); justify-content: center; }
+.ot-sk { display: flex; flex-direction: column; padding: 0; overflow: hidden; } .ot-sk:hover { transform: none; } .ot-sk.live { border-color: rgba(16, 185, 129, .5); }
+.ot-sk-bild { flex: none; height: 130px; background-size: cover; background-position: center; -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); } .ot-sk-bild + .ot-sk-inhalt { margin-top: -26px; }
+.ot-sk-inhalt { position: relative; display: flex; flex-direction: column; flex: 1; padding: 1.3rem 1.4rem 1.4rem; } .ot-sk h3 { margin: 0 0 0.7rem; font-family: var(--font-heading); font-size: 1.45rem; line-height: 1.2; } .ot-sk h3 a { color: var(--text-primary); text-decoration: none; } .ot-sk h3 a:hover { color: var(--accent-color); }
+.ot-sk-lage { display: flex; align-items: center; gap: 0.7rem; margin: 0 0 1.1rem; font-size: 0.95rem; color: var(--text-primary); } .ot-sk-lage b { display: block; font-size: 0.72rem; letter-spacing: 1px; text-transform: uppercase; color: var(--accent-color); } .ot-sk-lage.live b { color: #10b981; } .ot-sk-lage em { display: block; font-style: normal; font-size: 0.84rem; color: var(--text-secondary); }
+.ot-sk h4 { margin: 0 0 0.5rem; font-size: 0.95rem; color: var(--text-primary); } .ot-sk h4 small { font-weight: 400; color: var(--text-secondary); }
+.ot-sk-drei { list-style: none; margin: 0; padding: 0; } .ot-sk-drei li { display: grid; grid-template-columns: 1.6rem auto minmax(0, 1fr) auto; align-items: center; padding: 0.42rem 0; border-top: 1px solid var(--glass-border); color: var(--text-primary); } .ot-sk-drei i { font-style: normal; } .ot-sk-drei b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ot-sk-drei .lc-ep { min-width: 74px; padding: 0.28rem 0.5rem; text-align: center; background: var(--ot-flaeche); } .ot-sk-drei .lc-ep i { background: linear-gradient(90deg, rgba(212, 175, 55, .28), rgba(212, 175, 55, .5)); } .ot-sk-drei .ot-kreis { margin-right: 0.6rem; }
+.ot-sk-sieger, .ot-sk-warte { margin: 0.9rem 0 0; font-size: 0.88rem; color: var(--text-secondary); } .ot-sk-sieger b { color: var(--text-primary); }
+.ot-sk-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: auto; padding-top: 1.2rem; } .ot-sk-knoepfe a { text-decoration: none; }
+.ot-sk-raster .ot-r-verweis { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 1.2rem; margin: 0; } .ot-sk-raster .ot-r-verweis .zr-verweis-text { flex: none; } .ot-sk-raster .ot-r-verweis .zr-mini { flex: 0 0 110px; }
+.ot-start-alle { margin-top: 1.4rem; text-align: center; } .ot-start-alle a { color: var(--accent-color); font-weight: 600; text-decoration: none; } .ot-start-alle a:hover { text-decoration: underline; }
+@media (max-width: 960px) { .ot-sk-raster.eine { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .ot-sk-inhalt { padding: 1.1rem 1rem 1.2rem; } .ot-sk-bild { height: 100px; } }
 
 /* ==========================================================================
    STARTSEITE: Auf einen Blick (Liga-Center und Zeitreise)

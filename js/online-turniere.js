@@ -1288,14 +1288,14 @@
             return Array.from(da.values()).filter(g => !(bretter.get(g.id) || {}).fertig).sort((a, b) => wert(a) - wert(b));
         }
 
-        function zu(id) { const b = bretter.get(id); if (!b) return; clearTimeout(b.weg); if (b.abbruch) b.abbruch.abort(); if (b.el) b.el.remove(); bretter.delete(id); }
+        function zu(id) { const b = bretter.get(id); if (!b) return; clearTimeout(b.weg); ['white', 'black'].forEach(f => cancelAnimationFrame((b.uhren[f] || {}).bild)); if (b.abbruch) b.abbruch.abort(); if (b.el) b.el.remove(); bretter.delete(id); }
 
         function auf(g) {
             const a = document.createElement('a');
             a.className = 'ot-lb'; a.href = 'https://lichess.org/' + encodeURIComponent(g.id); a.target = '_blank'; a.rel = 'noopener';
             const zeile = f => '<span class="ot-lb-zeile" data-f="' + f + '"><b></b><small></small><i></i></span>';
             a.innerHTML = zeile('black') + '<span class="ot-lb-brett"></span>' + zeile('white');
-            const b = { id: g.id, el: a, abbruch: new AbortController(), farben: null, fertig: false };
+            const b = { id: g.id, el: a, abbruch: new AbortController(), uhren: {}, fertig: false };
             bretter.set(g.id, b);
             namen(b, g.namen);
             brett(b, { fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w' });
@@ -1311,13 +1311,28 @@
             setze('white', w, daten && daten.white); setze('black', s, daten && daten.black);
             b.el.setAttribute('aria-label', w + ' gegen ' + s + ' auf Lichess öffnen');
         }
+        /** Uhr auf den neuen Stand: in einer halben Sekunde hinzaehlen statt springen.
+            Dazwischen steht sie - wegen der Verzoegerung waere eine laufende Uhr geraten. */
+        function uhrStellen(b, f, el, ziel) {
+            const u = b.uhren[f] || (b.uhren[f] = {}), von = u.wert;
+            if (von === ziel) return;
+            cancelAnimationFrame(u.bild); u.wert = ziel;
+            if (von == null || ziel == null || ruhig()) { el.textContent = uhr(ziel); return; }
+            const start = performance.now();
+            const schritt = () => {
+                const x = Math.min(1, (performance.now() - start) / 500);
+                el.textContent = uhr(Math.round(von + (ziel - von) * (1 - (1 - x) * (1 - x))));
+                if (x < 1) u.bild = requestAnimationFrame(schritt);
+            };
+            schritt();
+        }
         function brett(b, m) {
             b.el.querySelector('.ot-lb-brett').innerHTML = fenBrett(m.fen, m.lm) + (b.ergebnis ? '<em>' + b.ergebnis + '</em>' : '');
             const zug = String(m.fen).split(' ')[1] === 'b' ? 'black' : 'white';
             ['white', 'black'].forEach(f => {
                 const z = b.el.querySelector('[data-f="' + f + '"]');
                 z.classList.toggle('amzug', !b.fertig && f === zug);
-                z.querySelector('i').textContent = uhr(f === 'white' ? m.wc : m.bc);
+                uhrStellen(b, f, z.querySelector('i'), f === 'white' ? m.wc : m.bc);
             });
             b.stand = m;
         }
@@ -1369,7 +1384,7 @@
             const fuss = gesperrt ? '<p class="ot-leise">Lichess lässt von diesem Anschluss gerade keine weiteren Live-Bretter zu. Es wird gleich nochmals versucht.</p>'
                 : !kannStrom ? '' : !liste.length && !bretter.size ? '<p class="ot-leise">Gerade läuft keine Partie. Sobald neu gepaart wird, erscheinen hier die Bretter.</p>'
                     : (mehr.length ? '<p class="ot-lb-mehr"><small>Weitere laufende Partien:</small> ' + mehr.slice(0, 12).map(g => '<button type="button" class="ot-pille" data-ot-live="' + esc(g.id) + '">' + esc(g.namen.join(' – ')) + '</button>').join('') + '</p>' : '')
-                        + '<p class="ot-leise ot-lb-hinweis">Die Züge erscheinen mit kleiner Verzögerung (drei Halbzüge, Vorgabe von Lichess gegen Vorsagen).</p>';
+                        + '<p class="ot-leise ot-lb-hinweis">Die Züge erscheinen mit kleiner Verzögerung (drei Halbzüge, Vorgabe von Lichess gegen Vorsagen). Uhren: Stand nach dem gezeigten Zug.</p>';
             if (html + fuss === zuletzt) return;
             zuletzt = html + fuss;
             ziel.querySelector('.ot-lb-oben').innerHTML = html; ziel.querySelector('.ot-lb-unten').innerHTML = fuss;

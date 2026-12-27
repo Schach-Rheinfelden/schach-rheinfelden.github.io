@@ -897,7 +897,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=29"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=30"></script>
 ```
 
 ### Was Besucher sehen
@@ -916,6 +916,17 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 * Rangliste, Kreuztabelle und Partien: alle 15 Sekunden im geöffneten Turnier, sonst jede Minute. Anmeldungen: alle 2 Minuten. Der Start und das Ende (Podest, Gesamtwertung) kommen ebenfalls von selbst.
 * Im Hintergrund (anderer Tab, Handy gesperrt) ruht alles und holt beim Zurückkehren auf.
 * **Nicht** von selbst: neue Zeilen im Blatt `online-turniere` – dafür die Seite neu laden.
+
+### Auf der Startseite
+
+Der Bereich **Online-Turniere** (`index.html`, `#online-serien`) zeigt je laufender Serie eine Karte: was gerade läuft oder als Nächstes kommt, die ersten drei der Gesamtwertung (während eines Turniers den Zwischenstand, ohne Gesamtwertung das letzte Turnier) und den letzten Sieger. Quelle ist dasselbe Blatt `online-turniere`, zu pflegen ist nichts.
+
+* Reihenfolge: laufend, dann das nächste geplante Turnier, dann das jüngste Ergebnis. Höchstens **drei** Serien.
+* Eine Serie gilt als laufend, wenn ein Turnier läuft oder geplant ist, das letzte höchstens **120 Tage** zurückliegt oder die `anzahl` noch nicht erreicht ist. Läuft keine, steht dort die jüngste; ohne eingetragene Turniere verschwindet der Bereich.
+* Bei nur einer Serie steht daneben der Zeitraffer als Vorschau.
+* **Neue Skript-Version:** steht an **zwei** Orten, in `pages.csv` und in `index.html` (`data-skripte` bei `#online-serien`).
+
+Reihenfolge der Startseite: News · Termine und Training · Rätsel des Tages · Auf einen Blick · Turniere · Online-Turniere · Mannschaften · Stimmen · Vorstand.
 
 ### Partien nachspielen
 

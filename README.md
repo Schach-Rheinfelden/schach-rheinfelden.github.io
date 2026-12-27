@@ -926,7 +926,7 @@ Der Bereich **Online-Turniere** (`index.html`, `#online-serien`) zeigt je laufen
 * Bei nur einer Serie steht daneben der Zeitraffer als Vorschau.
 * **Neue Skript-Version:** steht an **zwei** Orten, in `pages.csv` und in `index.html` (`data-skripte` bei `#online-serien`).
 
-Reihenfolge der Startseite: News · Termine und Training · Rätsel des Tages · Auf einen Blick · Turniere · Online-Turniere · Mannschaften · Stimmen · Vorstand.
+Reihenfolge der Startseite: News · Termine und Training · Rätsel des Tages · Auf einen Blick · Online-Turniere · Turniere · Mannschaften · Stimmen · Vorstand.
 
 ### Partien nachspielen
 

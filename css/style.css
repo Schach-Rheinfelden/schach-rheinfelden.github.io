@@ -6998,6 +6998,13 @@ body.light-theme .lc-linie.fokus:not(.eigen) path { stroke: #0369a1; } body.ligh
 @media (prefers-reduced-motion: reduce) { .ot-lb { animation: none; } }
 
 /* Statistik: Serie, Turnier und Person */
+.ot-rennen { margin: 1.6rem 0; } .ot-r-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem 1rem; margin-bottom: 1rem; } .ot-r-kopf h3 { margin: 0 auto 0 0; } .ot-rennen .zr-wahl select { max-width: 15rem; }
+.ot-rennen .zr-jahr small { display: block; max-width: 16rem; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ot-rennen .zr-regent > span { display: block; }
+.ot-r-schritt { cursor: pointer; } .lc-verlauf .ot-r-schritt.an { fill: var(--accent-color); font-weight: 700; }
+.ot-r-ticker { list-style: none; display: grid; gap: 0.35rem; margin: 0.8rem 0 0; padding: 0; } .ot-r-ticker:empty { display: none; } .ot-r-ticker li:nth-child(2) { opacity: .75; } .ot-r-ticker li:nth-child(3) { opacity: .5; }
+.ot-r-ticker button { display: flex; align-items: baseline; gap: 0.8rem; width: 100%; padding: 0.45rem 0.8rem; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--glass-bg); color: var(--text-secondary); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; } .ot-r-ticker button:hover { border-color: var(--accent-color); }
+.ot-r-ticker time { flex: none; min-width: 2.6rem; color: var(--accent-color); font-weight: 700; font-variant-numeric: tabular-nums; } .ot-r-ticker b { color: var(--text-primary); } .ot-r-ticker span span { color: var(--ot-s); font-weight: 700; white-space: nowrap; }
+.ot-podest-fuss { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
 .ot-st-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); } .ot-st-farben { justify-content: space-between; } .ot-st-farben > span:last-child { white-space: normal; }
 .ot-kpi .ot-wdl, .ot-st-liste .ot-wdl { display: flex; overflow: hidden; } .ot-st-wdl { display: grid; gap: 0.2rem; min-width: 92px; } .ot-st-wdl .ot-wdl { height: 7px; } .ot-st-wdl small { color: var(--text-secondary); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
 .ot-st-tabelle { margin: 1.5rem 0 1.25rem; } .ot-st-tabelle .ot-werkzeug-rechts { flex-wrap: wrap; }

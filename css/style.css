@@ -5875,6 +5875,7 @@ body.ot-modal-offen { overflow: hidden; }
 .ot-modal-kopf { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.3rem; border-bottom: 1px solid var(--glass-border); background: var(--ot-flaeche); flex-shrink: 0; }
 .ot-modal-kopf-text { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
 .ot-modal-kopf-text h3 { margin: 0; font-family: var(--font-heading); font-size: 1.3rem; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ot-modal-kopf-text .ot-eco { align-self: flex-start; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.72rem; }
 .ot-modal-kopf-text small { font-size: 0.78rem; }
 .ot-modal-kopf-text > small:first-child { color: var(--accent-color); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
 .ot-modal-inhalt { padding: 1.2rem 1.3rem; overflow-y: auto; flex: 1; }
@@ -6998,6 +6999,9 @@ body.light-theme .lc-linie.fokus:not(.eigen) path { stroke: #0369a1; } body.ligh
 @media (prefers-reduced-motion: reduce) { .ot-lb { animation: none; } }
 
 /* Statistik: Serie, Turnier und Person */
+.ot-navi .ot-symbol { flex: none; opacity: .85; vertical-align: -2px; }
+.ot-rennen { scroll-margin-top: 90px; } .ot-r-verweis { width: 100%; margin: 1.25rem 0; border-style: solid; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; } .ot-r-verweis .zr-mini em { max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-rennen .zr-play.ruft { animation: ot-ruf 2.4s ease-out infinite; } @keyframes ot-ruf { 0% { box-shadow: 0 6px 20px var(--gold-glow), 0 0 0 0 rgba(212, 175, 55, .55); } 70%, 100% { box-shadow: 0 6px 20px var(--gold-glow), 0 0 0 16px rgba(212, 175, 55, 0); } }
 .ot-rennen { margin: 1.6rem 0; } .ot-r-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.7rem 1rem; margin-bottom: 1rem; } .ot-r-kopf h3 { margin: 0 auto 0 0; } .ot-rennen .zr-wahl select { max-width: 15rem; }
 .ot-rennen .zr-jahr small { display: block; max-width: 16rem; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ot-rennen .zr-regent > span { display: block; }
 .ot-r-schritt { cursor: pointer; } .lc-verlauf .ot-r-schritt.an { fill: var(--accent-color); font-weight: 700; }

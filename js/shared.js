@@ -1692,9 +1692,8 @@ async function initDynamicMenu() {
             // ueber die Startseite kostete dann einen zusaetzlichen Klick auf
             // "Weitere Termine".
             //
-            // Die beiden Knoepfe im Kopfbild bleiben bewusst bei #news und
-            // #events: Wer gerade oben auf der Startseite steht, will nach
-            // unten scrollen, nicht die Seite wechseln.
+            // Im Kopfbild fuehrt "Termine" ebenfalls auf die Terminseite,
+            // "Aktuelles" scrollt zu den News gleich darunter.
             //
             // Trainingszeiten haben keine eigene Seite und bleiben ein Sprung.
             items: [

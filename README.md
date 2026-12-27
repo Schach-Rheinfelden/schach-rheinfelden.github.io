@@ -897,7 +897,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=28"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=29"></script>
 ```
 
 ### Was Besucher sehen
@@ -917,6 +917,10 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 * Im Hintergrund (anderer Tab, Handy gesperrt) ruht alles und holt beim Zurückkehren auf.
 * **Nicht** von selbst: neue Zeilen im Blatt `online-turniere` – dafür die Seite neu laden.
 
+### Partien nachspielen
+
+Das Brett zeigt neben den Zügen (deutsche Notation) die **Uhren**, geschlagene Figuren und die **Bedenkzeit** pro Zug. Ist die Partie auf Lichess analysiert, kommen dazu: Bewertungsbalken und -kurve (antippen springt zum Zug), Genauigkeit und Fehlerzahl beider Seiten, Zeichen `?!` `?` `??` in der Zugliste und ein Satz zur Stellung. *„Besser war …"* antippen zeigt den besseren Zug als Pfeil, *Nächster Fehler* springt weiter. Tasten: ← →, Pos1/Ende, Leertaste (abspielen), F (drehen), N (nächster Fehler). Der Ton hat denselben Schalter wie die Taktikaufgaben. Die Zusatzdaten werden erst beim Öffnen einer Partie geholt.
+
 ### Einladung und Rückblick
 
 * **Vor dem Turnier** stehen im Countdown drei Knöpfe: **In den Kalender** (Datei mit Beginn, Dauer und Link), **Einladung teilen** (fertiger Text samt Link auf unsere Seite) und **Einladungsbild** (mit dem Serienbild aus der Spalte `bild`). Darunter *„Zum ersten Mal dabei? So geht's"* mit den Schritten für Neulinge und den Regeln – anfangs zugeklappt. Dauer, Siegesserien, Berserk, Wertung, Variante und Teilnahmebedingungen kommen aus den Einstellungen des Turniers auf Lichess.
@@ -928,6 +932,7 @@ In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalte
 * Umschaltbar: **Platzierung** (Punkte je Platz) oder **Turnierpunkte** (die echten Lichess-Punkte addiert).
 * **Streichresultate** (`streich`): die schlechtesten Ergebnisse jedes Spielers fallen weg; Besucher können die Zahl auch selbst ausprobieren. Gestrichene Werte erscheinen durchgestrichen.
 * Gleichstand teilt sich den Rang. CSV-Export per Knopf.
+* **Form** zeigt die letzten fünf Partien (S/R/N, neueste rechts, antippen öffnet die Partie), der Pfeil neben dem Rang die Veränderung durch das letzte Turnier. Form gibt es auch in der Rangliste eines Turniers und unter *Spieler*.
 * Ab zwei Turnieren zeigt der **Verlauf** den Platz nach jedem Turnier; eine Linie antippen hebt sie hervor.
 * **Wer kann noch gewinnen?** Jeder bekommt rechnerisch in allen restlichen Turnieren die Höchstpunkte, die anderen keine. Streichresultate sind auf den Schluss gerechnet. Nur bei der Zählweise *Platzierung*.
 

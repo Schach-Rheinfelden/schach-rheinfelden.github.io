@@ -6825,12 +6825,12 @@ body.light-theme .zr-kandidat, body.light-theme .zr-gegner-pille { border-color:
 .zr-verweis:hover .zr-verweis-knopf i { transform: translateX(3px); }
 .zr-mini { position: relative; flex: 0 0 44%; height: 96px; }
 .zr-mini:empty { display: none; }
-.zr-mini > b { position: absolute; right: 0; bottom: -6px; font-family: var(--font-heading); font-size: 3rem; line-height: 1; color: var(--accent-color); opacity: .22; font-variant-numeric: lining-nums tabular-nums; }
-.zr-mini > span { position: absolute; left: 0; right: 0; top: 0; height: var(--hoehe, 26px); transform: translateY(calc(var(--oben, 0px) + var(--y) * var(--schritt, 34px))); transition: transform .65s cubic-bezier(.3, .8, .3, 1), opacity .4s; }
+.zr-mini > b { position: absolute; right: 0; bottom: calc(var(--oben, 0px) - 6px); font-family: var(--font-heading); font-size: 3rem; line-height: 1; color: var(--accent-color); opacity: .22; font-variant-numeric: lining-nums tabular-nums; }
+.zr-mini > span { position: absolute; left: 0; right: 0; top: 0; height: 26px; transform: translateY(calc(var(--oben, 0px) + var(--y) * 34px)); transition: transform .65s cubic-bezier(.3, .8, .3, 1), opacity .4s; }
 .zr-mini > span.weg { opacity: 0; }
 .zr-mini i { display: block; width: calc(var(--w, .1) * 100%); height: 100%; border-radius: 6px 999px 999px 6px; background: linear-gradient(90deg, rgba(56, 100, 150, .55), #38bdf8); transition: width .7s linear, background .4s; }
 .zr-mini .erster i { background: linear-gradient(90deg, rgba(184, 134, 11, .75), #f9d976); box-shadow: 0 0 16px rgba(212, 175, 55, .45); }
-.zr-mini em { position: absolute; left: 0.7rem; top: 0; line-height: var(--hoehe, 26px); font-style: normal; font-size: 0.8rem; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+.zr-mini em { position: absolute; left: 0.7rem; top: 0; line-height: 26px; font-style: normal; font-size: 0.8rem; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
 .zr-zurueck { color: var(--text-secondary); font-size: 0.9rem; } .zr-zurueck:hover { color: var(--accent-color); }
 @keyframes zr-glanz { 0% { transform: translateX(-100%); } 35%, 100% { transform: translateX(100%); } }
 
@@ -7233,7 +7233,8 @@ body.light-theme .lc-linie.fokus:not(.eigen) path { stroke: #0369a1; } body.ligh
 .ot-sk-drei .lc-ep { min-width: 74px; padding: 0.28rem 0.5rem; text-align: center; background: var(--ot-flaeche); } .ot-sk-drei .lc-ep i { background: linear-gradient(90deg, rgba(212, 175, 55, .28), rgba(212, 175, 55, .5)); } .ot-sk-drei .ot-kreis { margin-right: 0.6rem; }
 .ot-sk-sieger, .ot-sk-warte { margin: 0.9rem 0 0; font-size: 0.88rem; color: var(--text-secondary); } .ot-sk-sieger b { color: var(--text-primary); }
 .ot-sk-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: auto; padding-top: 1.2rem; } .ot-sk-knoepfe a { text-decoration: none; }
-.ot-sk-raster .ot-r-verweis { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 1.2rem; margin: 0; } .ot-sk-raster .ot-r-verweis .zr-verweis-text { flex: none; } .ot-sk-raster .ot-r-verweis .zr-mini { flex: 1 1 110px; }
+/* Aufbau wie die Zeitreise-Kachel darueber: Text, Balken, Knopf unten. */
+.ot-sk-raster .ot-r-verweis { flex-direction: column; align-items: stretch; gap: 0; margin: 0; } .ot-sk-raster .ot-r-verweis .zr-verweis-text { display: contents; } .ot-sk-raster .ot-r-verweis small { margin-bottom: 0; } .ot-sk-raster .ot-r-verweis .zr-mini { order: 1; flex: 1 1 100px; margin: 1.1rem 0; } .ot-sk-raster .ot-r-verweis .zr-verweis-knopf { order: 2; align-self: flex-start; }
 .ot-start-alle { margin-top: 1.4rem; text-align: center; } .ot-start-alle a { color: var(--accent-color); font-weight: 600; text-decoration: none; } .ot-start-alle a:hover { text-decoration: underline; }
 @media (max-width: 960px) { .ot-sk-raster.eine { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .ot-sk-inhalt { padding: 1.1rem 1rem 1.2rem; } .ot-sk-bild { height: 100px; } }

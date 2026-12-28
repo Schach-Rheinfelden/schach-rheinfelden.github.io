@@ -820,9 +820,9 @@
                 + '<div class="ot-brett-spieler" id="ot-brett-oben"></div><div class="ot-brett-rahmen"><div class="ot-waage" id="ot-waage" hidden><i></i><span></span></div><div class="ot-brett" id="ot-brett" aria-label="Schachbrett"></div></div><div class="ot-brett-spieler" id="ot-brett-unten"></div>'
                 + '<div class="ot-brett-steuer"><div>'
                 + '<button type="button" class="ot-knopf" data-ot-b="anfang" title="Anfang (Pos1)">|◀</button>'
-                + '<button type="button" class="ot-knopf" data-ot-b="zurueck" title="Zurück (←)">◀</button>'
+                + '<button type="button" class="ot-knopf" data-ot-b="zurueck" title="Zurück (← oder Mausrad)">◀</button>'
                 + '<button type="button" class="ot-knopf ot-knopf-gold" data-ot-b="spielen" id="ot-brett-spielen" title="Abspielen (Leertaste)">Abspielen</button>'
-                + '<button type="button" class="ot-knopf" data-ot-b="vor" title="Weiter (→)">▶</button>'
+                + '<button type="button" class="ot-knopf" data-ot-b="vor" title="Weiter (→ oder Mausrad)">▶</button>'
                 + '<button type="button" class="ot-knopf" data-ot-b="ende" title="Ende">▶|</button></div><div>'
                 + '<button type="button" class="ot-knopf" data-ot-b="tempo" id="ot-brett-tempo" title="Tempo">1x</button>'
                 + '<button type="button" class="ot-knopf" data-ot-b="drehen" title="Brett drehen (F)">⇅ Drehen</button>'
@@ -857,6 +857,19 @@
                 const k = ev.target.closest('#ot-kurve svg');
                 if (k) { const r = k.getBoundingClientRect(); stopp(); brett.ply = Math.round((ev.clientX - r.left) / (r.width || 1) * (brett.st.length - 1)); zeichneBrett(); }
             });
+            // Mausrad ueber dem Brett: nach unten = naechster Zug, nach oben = zurueck. Eine Raste ist ein
+            // Zug; feine Schritte vom Touchpad werden gesammelt. Mit Strg bleibt es der Zoom des Browsers.
+            let rad = 0, radZeit = 0, radZug = 0;
+            document.querySelector('#ot-brett-modal .ot-brett-rahmen').addEventListener('wheel', ev => {
+                if (ev.ctrlKey || !ev.deltaY) return;
+                ev.preventDefault();
+                const jetzt = Date.now(), d = ev.deltaY * (ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1);
+                if (jetzt - radZeit > 250 || d * rad < 0) rad = 0;
+                radZeit = jetzt; rad += d;
+                if (Math.abs(rad) < 40 || jetzt - radZug < 45) return;
+                radZug = jetzt; const vor = rad > 0; rad = 0;
+                if (vor ? brett.ply < brett.st.length - 1 : brett.ply > 0) brettAktion(vor ? 'vor' : 'zurueck');
+            }, { passive: false });
             // Zurueck von Lichess: Ist die Partie inzwischen analysiert?
             document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('ot-brett-modal').hidden && brett.partie && brett.d && !brett.d.ev) datenHolen(brett.partie, true); });
             window.addEventListener('resize', () => { if (!$('ot-brett-modal').hidden && brett.d) kurve(); });

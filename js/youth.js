@@ -45,15 +45,17 @@
     }
 
     /* ── Was laeuft: Termine und News ────────────────────────────────── */
+    // Farbe aus der Spalte "color", genau wie auf der Startseite und im Archiv.
+    const farbStil = o => window.getEventCardColorStyles ? window.getEventCardColorStyles(o.color).cardStyle : '';
+    const bildStil = u => 'background-image:url("' + String(window.formatImageUrl ? window.formatImageUrl(u) : u).replace(/["'()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) + '")';
     function terminZeile(t, vorbei) {
-        const farbe = window.getEventCardColorStyles ? window.getEventCardColorStyles(t.color) : { dateBoxStyle: '' };
         const zeit = window.formatEventTimeDisplay ? window.formatEventTimeDisplay(t).replace(/^🕒\s*/, '') : t.time;
-        return '<button type="button" class="yj-termin' + (vorbei ? ' vorbei' : '') + '" data-termin="' + esc(t.id) + '"><span class="event-date-box" style="' + esc(farbe.dateBoxStyle || '') + '">' + window.formatEventDateBox(t) + '</span>'
+        return '<button type="button" class="yj-termin' + (vorbei ? ' vorbei' : '') + '" style="' + esc(farbStil(t)) + '" data-termin="' + esc(t.id) + '"><span class="event-date-box">' + window.formatEventDateBox(t) + '</span>'
             + '<span class="yj-text"><b>' + esc(t.title) + '</b>' + (zeit ? '<small>' + esc(zeit) + '</small>' : '') + (t.location ? '<small>' + esc(t.location) + '</small>' : '') + '</span></button>';
     }
     function newsZeile(n) {
         const text = window.getPreviewText ? window.getPreviewText(n.content, { hasGallery: !!n.gallery }) : '';
-        return '<button type="button" class="yj-news" data-news="' + esc(n.id) + '">' + (n.image ? '<span class="yj-bild" style="background-image:url(\'' + esc(n.image).replace(/&#39;/g, '%27') + '\')"></span>' : '')
+        return '<button type="button" class="yj-news' + (n.image ? ' mit-bild' : '') + '" style="' + esc(farbStil(n)) + '" data-news="' + esc(n.id) + '">' + (n.image ? '<span class="yj-bild" style="' + esc(bildStil(n.image)) + '" aria-hidden="true"></span>' : '')
             + '<span class="yj-text"><small>' + esc(datum(n)) + (n.author ? ' · ' + esc(n.author) : '') + '</small><b>' + esc(n.title) + '</b><span class="yj-vorschau">' + text + '</span></span></button>';
     }
     function aktuell() {

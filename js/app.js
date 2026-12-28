@@ -126,6 +126,7 @@ async function initApp() {
         initGuestbook();
         initEventsFilter();
         renderEvents();
+        platziereRaetsel();
         renderMembers(membersData);
 
         loadQuote();
@@ -855,6 +856,29 @@ function renderEvents() {
     }
 
     initScrollAnimations();
+}
+
+/**
+ * Raetsel des Tages dorthin setzen, wo am wenigsten Leere bleibt.
+ * Ist die Terminliste deutlich laenger als die Trainingszeiten, fuellt die Karte den
+ * Platz darunter. Bei wenigen oder keinen Terminen sind beide Spalten etwa gleich hoch:
+ * Dann waere sie rechts selbst der Grund fuer die Luecke und liegt quer unter beiden.
+ * Grenze: die halbe Hoehe der Karte (rund 800px) - ab da ist die Luecke rechts kleiner.
+ */
+function platziereRaetsel() {
+    const karte = document.querySelector('.taktik-tag');
+    const termine = document.getElementById('events'), training = document.getElementById('training');
+    if (!karte || !termine || !training) return;
+    const einspaltig = window.matchMedia('(max-width: 900px)');
+    const setzen = () => {
+        // offsetTop statt getBoundingClientRect: Die Einblendung verschiebt Kacheln um 30px.
+        const ende = spalte => Math.max(0, ...[...spalte.children].filter(k => k !== karte).map(k => k.offsetTop + k.offsetHeight));
+        const rechts = einspaltig.matches || ende(termine) - ende(training) >= 400;
+        const ziel = rechts ? training : training.closest('section');
+        if (karte.parentElement !== ziel) ziel.appendChild(karte);
+    };
+    setzen();
+    if (einspaltig.addEventListener) einspaltig.addEventListener('change', setzen);
 }
 
 function createEventHTML(event, isPast) {

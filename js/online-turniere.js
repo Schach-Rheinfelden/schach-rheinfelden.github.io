@@ -496,7 +496,8 @@
             rating: Number(e.rating) || 0,
             punkte: Number(t.typ === 'swiss' ? e.points : e.score) || 0,
             feinwertung: t.typ === 'swiss' && e.tieBreak != null ? Number(e.tieBreak) : null,
-            leistung: e.performance ? Number(e.performance) : null
+            leistung: e.performance ? Number(e.performance) : null,
+            pause: !!e.withdraw                       // nur waehrend des Turniers aussagekraeftig: Pausenknopf gedrueckt
         });
     }
 
@@ -662,7 +663,7 @@
         else if (mitPartien || t.partien) await partienNachladen(t);
     }
     /** Kurzfassung des Stands - nur wenn sie sich aendert, wird neu gezeichnet. */
-    const standBild = t => JSON.stringify([t.status, t.name, t.spielerZahl, (t.alle || []).map(p => [p.key, p.punkte, p.leistung]), t.partien ? t.partien.length : t.partienZahl, (t.angemeldet || []).map(p => p.name), t.spieler ? t.spieler.length : null]);
+    const standBild = t => JSON.stringify([t.status, t.name, t.spielerZahl, (t.alle || []).map(p => [p.key, p.punkte, p.leistung, p.pause]), t.partien ? t.partien.length : t.partienZahl, (t.angemeldet || []).map(p => p.name), t.spieler ? t.spieler.length : null]);
 
     /* ═══════════════════════════════════════════════════════════════════
        AUSWERTUNG
@@ -1674,10 +1675,40 @@
         // Laufende Siegesserie zum Zeitpunkt x. Ab zwei Siegen zaehlt der naechste doppelt - dann brennt es.
         const serieBei = (q, x) => { let n = 0; q.ev.forEach(v => { if (v.t <= x + 1e-6) n = v.e === 'S' ? n + 1 : 0; }); return n >= 2 ? n : 0; };
         const mitFeuer = (l, x) => { if (doppelt) { const m = new Map(personen.map(q => [q.key, serieBei(q, x)])); l.forEach(e => { e.feuer = m.get(e.q.key) || 0; }); } return l; };
+        /* Wer spielt gerade, wer macht Pause, wer hat aufgehoert? Lichess meldet Pausen nicht, die
+           Paarungen verraten sie aber: Wer nach seiner Partie zwei Paarungsrunden lang fehlt, war
+           nicht da. (Eine einzige sagt nichts - bei ungerader Zahl bleibt immer jemand uebrig.) */
+        const beginn = g => Math.max(0, g.createdAt - start) / 60000, namen = new Map(t.spieler.map(p => [p.key, p.name]));
+        const angesetzt = arena ? Array.from(t.roh.values()).filter(g => !['created', 'aborted'].includes(g.status)).sort((a, b) => a.createdAt - b.createdAt) : [];
+        const wellen = [];
+        angesetzt.forEach(g => { const a = beginn(g); let w = wellen[wellen.length - 1]; if (!w || a - w.bis > 0.34) wellen.push(w = { t: a, wer: new Set() }); w.bis = a; wer(g).forEach(k => w.wer.add(k)); });
+        personen.forEach(q => {
+            q.pausen = [];
+            if (arena) {
+                q.spiele = angesetzt.filter(g => g.status !== 'noStart' && wer(g).includes(q.key)).map(g => ({ a: beginn(g), b: g.status === 'started' ? Infinity : Math.max(beginn(g), Math.min(max, zeit(g))), gegen: namen.get(wer(g).find(k => k !== q.key)) || '' }));
+                const verpasst = (a, b) => wellen.filter(w => w.t > a + 0.25 && w.t < b - 0.34 && !w.wer.has(q.key)).length;
+                q.spiele.forEach((s, i) => {
+                    const n = q.spiele[i + 1], bis = n ? n.a : max;
+                    if (s.b < bis && verpasst(s.b, n ? bis : Infinity) >= 2) q.pausen.push({ von: s.b + 0.2, bis: n ? bis : Infinity, art: n || !ende ? 'pause' : 'weg' });
+                });
+                q.spaet = q.spiele[0] && q.spiele[0].a > 1 && verpasst(-1, q.spiele[0].a) >= 1;
+            } else {
+                q.spiele = [];
+                const dabei = q.ev.filter(v => v.g.status !== 'noStart').map(v => v.t), zuletzt = Math.max(0, ...dabei);
+                for (let r = Math.min(...dabei) + 1; r <= max; r++) if (!dabei.includes(r)) q.pausen.push({ von: r, bis: r + 1, art: r > zuletzt && ende ? 'weg' : 'pause' });
+            }
+        });
+        const lage = (q, x) => {
+            const s = q.spiele.find(y => y.a <= x && x < y.b), p = q.pausen.find(y => y.von <= x && x < y.bis);
+            // Laeuft das Turnier noch, sagt Lichess fuer JETZT selbst, wer den Pausenknopf gedrueckt hat.
+            if (!s && !ende && x >= max - 0.05) return q.p.pause ? { art: 'pause' } : null;
+            return p ? { art: p.art } : s ? { art: 'spielt', gegen: s.gegen } : null;
+        };
+        const LAGE = arena ? { pause: 'Pause', weg: 'aufgehört' } : { pause: 'setzt aus', weg: 'aufgehört' };
         const schritte = arena ? (() => { const s = [5, 10, 15, 20, 30, 60, 120].find(x => max / x <= 8) || max / 8, l = []; for (let x = s; x < max - s * 0.3; x += s) l.push(x); l.push(max); return l; })() : Array.from({ length: max }, (_, i) => i + 1);
         return {
-            id: t.uid, name: t.name, takt: arena ? 'Minute für Minute' : 'Runde für Runde', beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte, feuer: doppelt,
-            dauer: arena ? 22 : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, Math.min(...personen.flatMap(q => q.ev.map(x => x.t))) - max * 0.03) : 0.7,
+            id: t.uid, name: t.name, takt: arena ? 'Minute für Minute' : 'Runde für Runde', beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte, feuer: doppelt, ruhe: arena,
+            dauer: arena ? 22 : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, (wellen[0] ? wellen[0].t : 0) - max * 0.01) : 0.7,
             gross: x => arena ? Math.min(Math.ceil(max), Math.ceil(x - 1e-6)) + '′' : String(Math.min(max, Math.max(1, Math.floor(x + 1e-6)))),
             klein: x => ende && x >= max - 1e-6 ? 'Endstand' : arena ? 'Minute' : 'Runde',
             schritt: x => arena ? Math.round(x) + '′' : 'R' + x,
@@ -1687,11 +1718,27 @@
                 if (ende && mass === 'punkte' && x >= max - 1e-6) return mitFeuer(personen.filter(q => q.p).map(q => ({ q, w: q.p.punkte, rang: q.p.rang, n: q.ev.length })), x);
                 return mitFeuer(standAusEreignissen(mass === 'punkte' ? personen : personen.map(q => Object.assign({}, q, { ev: q.ev.filter(v => v.g.status !== 'noStart') })), x, mass), x);
             },
+            /** Wie stand(), dazu wer gerade erst begonnen hat und was jeder tut. */
+            live(x, mass) {
+                const l = this.stand(x, mass);
+                if (ende && x >= max - 1e-6) return l;
+                if (mass !== 'quote') {
+                    const da = new Set(l.map(e => e.q.key)), neu = personen.filter(q => !da.has(q.key) && q.spiele.some(s => s.a <= x)).map(q => ({ q, w: 0, n: 0, siege: 0, feuer: 0 }));
+                    if (neu.length) ordne(l.concat(neu).map(e => Object.assign(e, { siege: e.siege || 0 })), mass).forEach((e, i) => { l[i] = e; });
+                }
+                l.forEach(e => { const s = lage(e.q, x); e.lage = s ? s.art : ''; e.lageText = s ? s.art === 'spielt' ? 'spielt gegen ' + s.gegen : LAGE[s.art] : ''; });
+                return l;
+            },
             ticker(x) {
-                const l = [];
+                const l = [], wechsel = [];
+                if (arena) personen.forEach(q => {
+                    const w = (t1, text) => { if (t1 <= x + 1e-6 && t1 < Infinity) wechsel.push({ t: t1, k: q.key, html: '<b>' + esc(q.name) + '</b> ' + text }); };
+                    if (q.spaet) w(q.spiele[0].a, 'steigt ein');
+                    q.pausen.forEach(p => { w(p.von, p.art === 'weg' ? 'hört auf' : 'macht Pause'); if (p.art === 'pause') w(p.bis, 'ist zurück'); });
+                });
                 personen.forEach(q => q.ev.forEach(v => { if (v.t <= x + 1e-6 && v.g.status !== 'noStart' && (v.e === 'S' || (v.e === 'R' && v.f === 'white'))) l.push(v); }));
                 const n = (g, f) => (g.players[f].user || {}).name || '?';
-                return l.sort((a, b) => (b.t - a.t) || (b.g.createdAt - a.g.createdAt)).slice(0, 3).map(v => ({
+                return l.concat(wechsel).sort((a, b) => (b.t - a.t) || ((b.g ? b.g.createdAt : 0) - (a.g ? a.g.createdAt : 0))).slice(0, 3).map(v => !v.g ? { id: v.k + '|' + v.t, still: true, zeit: Math.ceil(v.t) + '′', html: v.html } : ({
                     id: v.g.id, zeit: arena ? Math.ceil(v.t) + '′' : 'R' + v.t,
                     html: v.e === 'R' ? '<b>' + esc(n(v.g, 'white')) + '</b> und <b>' + esc(n(v.g, 'black')) + '</b> trennen sich remis'
                         : '<b>' + esc(n(v.g, v.f)) + '</b> schlägt <b>' + esc(n(v.g, anderer(v.f))) + '</b>' + (arena ? ' <span>+' + v.p + (v.heiss ? ' 🔥' : '') + '</span>' : '')
@@ -1819,7 +1866,7 @@
                 + '<div class="zr-pult glass-card"><div class="zr-pult-oben"><button type="button" class="zr-play" data-r-knopf="play"></button>'
                 + '<div class="zr-zeit"><div class="zr-regent" data-r="regent"></div><input type="range" min="0" max="' + m.max + '" step="0.01" data-r="regler" aria-label="Zeitpunkt"><div class="zr-marken" aria-hidden="true">' + marken() + '</div></div>'
                 + '<button type="button" class="zr-tempo" data-r-knopf="tempo" title="Tempo ändern"></button></div>'
-                + '<p class="zr-regent-text">Der farbige Streifen zeigt, wer vorne lag. Antippen springt dorthin.' + (m.feuer ? ' 🔥 heisst Siegesserie mit Anzahl: Der nächste Sieg zählt doppelt.' : '') + (m.genau ? '' : ' Zwischenstände sind hier näherungsweise, der Endstand stimmt.') + '</p></div>'
+                + '<p class="zr-regent-text">Der farbige Streifen zeigt, wer vorne lag. Antippen springt dorthin.' + (m.feuer ? ' 🔥 heisst Siegesserie mit Anzahl: Der nächste Sieg zählt doppelt.' : '') + (m.ruhe ? ' Pulsiert der Kreis, läuft gerade eine Partie. Vereist: macht Pause (aus den Paarungen abgeleitet).' : '') + (m.genau ? '' : ' Zwischenstände sind hier näherungsweise, der Endstand stimmt.') + '</p></div>'
                 + '<ul class="ot-r-ticker" data-r="ticker" aria-live="off"></ul>';
             fuehrung(); pult(); male(0);
             if (kommtInsBild) { kommtInsBild.disconnect(); kommtInsBild.observe(wurzel.querySelector('.zr-buehne')); }
@@ -1855,7 +1902,7 @@
             const l = z.m.ticker(z.t), k = l.map(x => x.id).join();
             if (k === stand1) return;
             stand1 = k;
-            teil('ticker').innerHTML = l.map(x => '<li><button type="button" data-ot-brett="' + esc(x.id) + '"><time>' + x.zeit + '</time><span>' + x.html + '</span></button></li>').join('');
+            teil('ticker').innerHTML = l.map(x => x.still ? '<li><div class="ot-r-still"><time>' + x.zeit + '</time><span>' + x.html + '</span></div></li>' : '<li><button type="button" data-ot-brett="' + esc(x.id) + '"><time>' + x.zeit + '</time><span>' + x.html + '</span></button></li>').join('');
         }
         /** Ein Bild. dt = 0: sofort hinstellen, ohne Gleiten. Gibt zurueck, ob alles ruht. */
         function male(dt) {
@@ -1865,7 +1912,7 @@
                 if (ziel.dataset.k !== k) { ziel.dataset.k = k; ziel.innerHTML = platzSvg(z.m, z.mass, z.folge, ziel.clientWidth, z.t); }
                 return true;
             }
-            const stand = z.m.stand(z.t, z.mass), alle = z.m.personen.length, zeilen = Math.max(1, Math.min(12, alle)), hoehe = eng() ? 36 : 42, kasten = teil('bahn');
+            const stand = z.m.live ? z.m.live(z.t, z.mass) : z.m.stand(z.t, z.mass), alle = z.m.personen.length, zeilen = Math.max(1, Math.min(12, alle)), hoehe = eng() ? 36 : 42, kasten = teil('bahn');
             const oben = stand.slice(0, zeilen), verfolgt = z.folge && stand.find(e => e.q.key === z.folge);
             if (verfolgt && !oben.includes(verfolgt)) oben[zeilen - 1] = verfolgt;
             const weich = dt && !sprung ? 1 - Math.exp(-dt * 0.0085) : 1, ziel = z.mass === 'quote' ? 100 : oben.length ? Math.max(oben[0].w, 4) : 1;
@@ -1880,16 +1927,21 @@
                 if (!q) {
                     const b = document.createElement('button');
                     b.type = 'button'; b.className = 'zr-balken'; b.dataset.rPerson = k;
-                    b.innerHTML = '<span class="zr-rang"></span><span class="zr-stab" style="background:' + farbe(k) + '"></span><span class="zr-kopf">' + kopf(e.q, kg) + '</span><span class="zr-text"><b>' + esc(e.q.name) + '</b><i><span></span><em class="ot-feuer" hidden></em></i></span>';
+                    b.innerHTML = '<span class="zr-rang"></span><span class="zr-stab" style="background:' + farbe(k) + '"></span><span class="zr-kopf">' + kopf(e.q, kg) + '</span><span class="zr-text"><b>' + esc(e.q.name) + '</b><i><span></span><em class="ot-feuer" hidden></em><em class="ot-lage" hidden></em></i></span>';
                     kasten.appendChild(b);
                     q = { el: b, y: sprung || !dt ? y : zeilen * hoehe, v: sprung || !dt ? e.w : 0, rang: b.children[0], stab: b.children[1], kopf: b.children[2], text: b.children[3] };
-                    q.zahl = q.text.lastChild.firstChild; q.flamme = q.text.lastChild.lastChild; q.zb0 = z.mass === 'quote' ? 66 : 40; q.nb = q.text.firstChild.offsetWidth || 100;
+                    q.zahl = q.text.lastChild.firstChild; q.flamme = q.text.lastChild.children[1]; q.schild = q.text.lastChild.lastChild; q.zb0 = z.mass === 'quote' ? 66 : 40; q.nb = q.text.firstChild.offsetWidth || 100;
                     balken.set(k, q);
                 }
                 q.y += (y - q.y) * weich; if (Math.abs(y - q.y) < 0.4) q.y = y; else ruht = false;
                 q.v += (e.w - q.v) * weich; if (Math.abs(e.w - q.v) < 0.02) q.v = e.w; else ruht = false;
-                const f = e.feuer || 0;
-                q.zb = q.zb0 + (f ? 36 : 0);
+                const f = e.feuer || 0, la = e.lage || '', ruht1 = la === 'pause' || la === 'weg';
+                q.zb = q.zb0 + (f ? 36 : 0) + (ruht1 ? (la === 'pause' ? 26 : 14) + e.lageText.length * (eng() ? 5.6 : 6.6) : 0);
+                if (q.la !== la) { q.la = la; q.schild.hidden = !ruht1; q.schild.dataset.t = ruht1 ? e.lageText : ''; q.el.classList.toggle('ruht', la === 'weg'); q.el.classList.toggle('friert', la === 'pause'); q.el.classList.toggle('spielt', la === 'spielt'); }
+                q.el.title = la === 'spielt' ? e.lageText : '';
+                // Punktgewinn waehrend des Abspielens: "+4" steigt vom Balken auf.
+                if (z.spielt && dt && z.mass === 'punkte' && q.w0 != null && e.w > q.w0 && !ruhig()) { const p = document.createElement('em'); p.className = 'ot-plus'; p.dataset.p = '+' + pkt(e.w - q.w0); q.kopf.appendChild(p); setTimeout(() => p.remove(), 1300); }
+                q.w0 = e.w;
                 if (q.f !== f) { q.f = f; q.flamme.hidden = !f; q.flamme.dataset.n = f || ''; q.flamme.title = f + ' Siege in Folge, der nächste zählt doppelt'; q.el.classList.toggle('brennt', !!f); }
                 const l = Math.max(kg + 4, platz * Math.min(1, q.v / (max || 1))), ganz = q.nb + q.zb, frei = l - kg - 14;
                 const innen = l > ganz + kg + (q.innen ? 6 : 18) || platz - l - 8 < ganz, knapp = innen && frei < ganz, geteilt = knapp && frei >= q.nb && platz - l - 8 >= q.zb - 8;
@@ -1902,7 +1954,7 @@
                 q.text.style.gap = geteilt ? kg + 18 + 'px' : ''; q.text.firstChild.style.maxWidth = knapp && !geteilt ? Math.max(30, Math.round(frei - q.zb)) + 'px' : '';
                 const wt = wertText(e); if (q.zahl.textContent !== wt) q.zahl.textContent = wt;
                 q.rang.textContent = e.rang; q.el.classList.toggle('erster', e.rang === 1); q.el.classList.toggle('verfolgt', k === z.folge);
-                q.el.setAttribute('aria-label', 'Rang ' + e.rang + ': ' + e.q.name + ', ' + wt + (z.mass === 'quote' ? '' : ' ' + MASSE[z.mass][1]) + (f ? ', ' + f + ' Siege in Folge' : '') + '. Antippen zum Verfolgen.');
+                q.el.setAttribute('aria-label', 'Rang ' + e.rang + ': ' + e.q.name + ', ' + wt + (z.mass === 'quote' ? '' : ' ' + MASSE[z.mass][1]) + (f ? ', ' + f + ' Siege in Folge' : '') + (la ? ', ' + e.lageText : '') + '. Antippen zum Verfolgen.');
             });
             balken.forEach((q, k) => {
                 if (da.has(k)) return;
@@ -1918,7 +1970,7 @@
         /** Fuehrungswechsel gross zeigen und kurz abbremsen - nur wer allein vorne liegt. */
         function moment(stand) {
             const e = stand[0];
-            if (!e || (stand[1] && stand[1].rang === 1) || e.q.key === vorne) return;
+            if (!e || !e.w || (stand[1] && stand[1].rang === 1) || e.q.key === vorne) return;
             const erst = !vorne; vorne = e.q.key;
             if (erst) return;
             bremse = 1500;
@@ -1943,7 +1995,7 @@
         function starten() {
             gelaufen.add(z.m.id);
             if (z.t >= z.m.max) { z.t = z.m.anfang; sprung = true; }
-            const l = z.m.stand(z.t, z.mass); vorne = l[0] ? l[0].q.key : ''; bremse = 0; letzte = 0; z.spielt = true;
+            const l = z.m.stand(z.t, z.mass); vorne = l[0] && l[0].w > 0 ? l[0].q.key : ''; bremse = 0; letzte = 0; z.spielt = true;
             pult(); an();
         }
         /** Kommt das Rennen ins Bild, laeuft es einmal von selbst los. Danach nur noch auf Knopfdruck. */
@@ -1977,7 +2029,7 @@
             el: wurzel, z, regent: () => regent, starten: () => { z.ansicht = 'rennen'; z.t = z.m.max; bauen(); starten(); },
             /** Neue Daten (oder ein anderes Turnier). Steht das Rennen am Schluss, bleibt es am Schluss. */
             setze(m, auswahl) {
-                const gleich = z.m && z.m.id === m.id, amEnde = !gleich || z.t >= z.m.max - 1e-6, bild1 = q => JSON.stringify([q.max, q.masse, q.personen.map(p => [p.key, p.ev.length, p.p && p.p.punkte])]);
+                const gleich = z.m && z.m.id === m.id, amEnde = !gleich || z.t >= z.m.max - 1e-6, bild1 = q => JSON.stringify([q.max, q.masse, q.personen.map(p => [p.key, p.ev.length, p.p && p.p.punkte, (p.spiele || []).length, (p.pausen || []).length, p.p && p.p.pause])]);
                 const unveraendert = gleich && bild1(z.m) === bild1(m) && JSON.stringify(optionen) === JSON.stringify(auswahl);
                 z.m = m; optionen = auswahl;
                 if (unveraendert) { sprung = true; an(); return; }

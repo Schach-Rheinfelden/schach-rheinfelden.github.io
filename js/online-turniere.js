@@ -1670,10 +1670,13 @@
         });
         if (!personen.some(q => q.ev.length)) return null;
         const genau = personen.every(q => Math.abs(q.ev.reduce((a, x) => a + x.p, 0) - q.p.punkte) < 1e-6);
-        const ende = t.status === 'fertig';
+        const ende = t.status === 'fertig', doppelt = arena && (!t.regeln || t.regeln.serien !== false);
+        // Laufende Siegesserie zum Zeitpunkt x. Ab zwei Siegen zaehlt der naechste doppelt - dann brennt es.
+        const serieBei = (q, x) => { let n = 0; q.ev.forEach(v => { if (v.t <= x + 1e-6) n = v.e === 'S' ? n + 1 : 0; }); return n >= 2 ? n : 0; };
+        const mitFeuer = (l, x) => { if (doppelt) { const m = new Map(personen.map(q => [q.key, serieBei(q, x)])); l.forEach(e => { e.feuer = m.get(e.q.key) || 0; }); } return l; };
         const schritte = arena ? (() => { const s = [5, 10, 15, 20, 30, 60, 120].find(x => max / x <= 8) || max / 8, l = []; for (let x = s; x < max - s * 0.3; x += s) l.push(x); l.push(max); return l; })() : Array.from({ length: max }, (_, i) => i + 1);
         return {
-            id: t.uid, name: t.name, takt: arena ? 'Minute für Minute' : 'Runde für Runde', beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte,
+            id: t.uid, name: t.name, takt: arena ? 'Minute für Minute' : 'Runde für Runde', beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte, feuer: doppelt,
             dauer: arena ? 22 : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, Math.min(...personen.flatMap(q => q.ev.map(x => x.t))) - max * 0.03) : 0.7,
             gross: x => arena ? Math.min(Math.ceil(max), Math.ceil(x - 1e-6)) + '′' : String(Math.min(max, Math.max(1, Math.floor(x + 1e-6)))),
             klein: x => ende && x >= max - 1e-6 ? 'Endstand' : arena ? 'Minute' : 'Runde',
@@ -1681,8 +1684,8 @@
             satz: x => arena ? 'Minute ' + Math.ceil(x) : 'Runde ' + Math.floor(x),
             stand(x, mass) {
                 // Am Schluss gilt der Schlussstand von Lichess, auch bei Punktgleichheit.
-                if (ende && mass === 'punkte' && x >= max - 1e-6) return personen.filter(q => q.p).map(q => ({ q, w: q.p.punkte, rang: q.p.rang, n: q.ev.length }));
-                return standAusEreignissen(mass === 'punkte' ? personen : personen.map(q => Object.assign({}, q, { ev: q.ev.filter(v => v.g.status !== 'noStart') })), x, mass);
+                if (ende && mass === 'punkte' && x >= max - 1e-6) return mitFeuer(personen.filter(q => q.p).map(q => ({ q, w: q.p.punkte, rang: q.p.rang, n: q.ev.length })), x);
+                return mitFeuer(standAusEreignissen(mass === 'punkte' ? personen : personen.map(q => Object.assign({}, q, { ev: q.ev.filter(v => v.g.status !== 'noStart') })), x, mass), x);
             },
             ticker(x) {
                 const l = [];
@@ -1816,7 +1819,7 @@
                 + '<div class="zr-pult glass-card"><div class="zr-pult-oben"><button type="button" class="zr-play" data-r-knopf="play"></button>'
                 + '<div class="zr-zeit"><div class="zr-regent" data-r="regent"></div><input type="range" min="0" max="' + m.max + '" step="0.01" data-r="regler" aria-label="Zeitpunkt"><div class="zr-marken" aria-hidden="true">' + marken() + '</div></div>'
                 + '<button type="button" class="zr-tempo" data-r-knopf="tempo" title="Tempo ändern"></button></div>'
-                + '<p class="zr-regent-text">Der farbige Streifen zeigt, wer vorne lag. Antippen springt dorthin.' + (m.genau ? '' : ' Zwischenstände sind hier näherungsweise, der Endstand stimmt.') + '</p></div>'
+                + '<p class="zr-regent-text">Der farbige Streifen zeigt, wer vorne lag. Antippen springt dorthin.' + (m.feuer ? ' 🔥 heisst Siegesserie mit Anzahl: Der nächste Sieg zählt doppelt.' : '') + (m.genau ? '' : ' Zwischenstände sind hier näherungsweise, der Endstand stimmt.') + '</p></div>'
                 + '<ul class="ot-r-ticker" data-r="ticker" aria-live="off"></ul>';
             fuehrung(); pult(); male(0);
             if (kommtInsBild) { kommtInsBild.disconnect(); kommtInsBild.observe(wurzel.querySelector('.zr-buehne')); }
@@ -1877,14 +1880,17 @@
                 if (!q) {
                     const b = document.createElement('button');
                     b.type = 'button'; b.className = 'zr-balken'; b.dataset.rPerson = k;
-                    b.innerHTML = '<span class="zr-rang"></span><span class="zr-stab" style="background:' + farbe(k) + '"></span><span class="zr-kopf">' + kopf(e.q, kg) + '</span><span class="zr-text"><b>' + esc(e.q.name) + '</b><i></i></span>';
+                    b.innerHTML = '<span class="zr-rang"></span><span class="zr-stab" style="background:' + farbe(k) + '"></span><span class="zr-kopf">' + kopf(e.q, kg) + '</span><span class="zr-text"><b>' + esc(e.q.name) + '</b><i><span></span><em class="ot-feuer" hidden></em></i></span>';
                     kasten.appendChild(b);
                     q = { el: b, y: sprung || !dt ? y : zeilen * hoehe, v: sprung || !dt ? e.w : 0, rang: b.children[0], stab: b.children[1], kopf: b.children[2], text: b.children[3] };
-                    q.zahl = q.text.lastChild; q.zb = z.mass === 'quote' ? 66 : 40; q.nb = q.text.firstChild.offsetWidth || 100;
+                    q.zahl = q.text.lastChild.firstChild; q.flamme = q.text.lastChild.lastChild; q.zb0 = z.mass === 'quote' ? 66 : 40; q.nb = q.text.firstChild.offsetWidth || 100;
                     balken.set(k, q);
                 }
                 q.y += (y - q.y) * weich; if (Math.abs(y - q.y) < 0.4) q.y = y; else ruht = false;
                 q.v += (e.w - q.v) * weich; if (Math.abs(e.w - q.v) < 0.02) q.v = e.w; else ruht = false;
+                const f = e.feuer || 0;
+                q.zb = q.zb0 + (f ? 36 : 0);
+                if (q.f !== f) { q.f = f; q.flamme.hidden = !f; q.flamme.dataset.n = f || ''; q.flamme.title = f + ' Siege in Folge, der nächste zählt doppelt'; q.el.classList.toggle('brennt', !!f); }
                 const l = Math.max(kg + 4, platz * Math.min(1, q.v / (max || 1))), ganz = q.nb + q.zb, frei = l - kg - 14;
                 const innen = l > ganz + kg + (q.innen ? 6 : 18) || platz - l - 8 < ganz, knapp = innen && frei < ganz, geteilt = knapp && frei >= q.nb && platz - l - 8 >= q.zb - 8;
                 q.innen = innen;
@@ -1896,7 +1902,7 @@
                 q.text.style.gap = geteilt ? kg + 18 + 'px' : ''; q.text.firstChild.style.maxWidth = knapp && !geteilt ? Math.max(30, Math.round(frei - q.zb)) + 'px' : '';
                 const wt = wertText(e); if (q.zahl.textContent !== wt) q.zahl.textContent = wt;
                 q.rang.textContent = e.rang; q.el.classList.toggle('erster', e.rang === 1); q.el.classList.toggle('verfolgt', k === z.folge);
-                q.el.setAttribute('aria-label', 'Rang ' + e.rang + ': ' + e.q.name + ', ' + wt + (z.mass === 'quote' ? '' : ' ' + MASSE[z.mass][1]) + '. Antippen zum Verfolgen.');
+                q.el.setAttribute('aria-label', 'Rang ' + e.rang + ': ' + e.q.name + ', ' + wt + (z.mass === 'quote' ? '' : ' ' + MASSE[z.mass][1]) + (f ? ', ' + f + ' Siege in Folge' : '') + '. Antippen zum Verfolgen.');
             });
             balken.forEach((q, k) => {
                 if (da.has(k)) return;

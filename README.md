@@ -476,7 +476,7 @@ id;title;content;icon
 * `icon` – Emoji als Symbol (z. B. `♟️`, `⚔️`, `🏫`).
 * `image` – *freiwillig:* Bild der Kachel.
 
-**Jugendtermine und Jugend-News** stehen automatisch unter dem ersten Abschnitt. Es genügt, dass in `events` bzw. `news` in der Spalte `category` das Wort **`Jugend`** steht, auch zusammen mit anderen (`Jugend, Turnier`). Gezeigt werden bis zu vier kommende Termine und die drei neuesten Beiträge. Steht weniger als zwei an, folgen unter *Zuletzt* die letzten beiden Termine. Beiträge und Termine öffnen sich auf der Seite selbst. *Alle ansehen* führt ins Archiv mit vorgewähltem Filter: `news-archive.html?kategorie=Jugend`, `events-archive.html?kategorie=Jugend` (geht mit jeder Kategorie). Skript: `js/youth.js`.
+**Jugendtermine und Jugend-News** stehen automatisch unter dem ersten Abschnitt. Es genügt, dass in `events` bzw. `news` in der Spalte `category` das Wort **`Jugend`** steht, auch zusammen mit anderen (`Jugend, Turnier`). Gezeigt werden bis zu vier kommende Termine und die drei neuesten Beiträge. Steht weniger als zwei an, folgen unter *Zuletzt* die letzten beiden Termine. Die Farbe aus der Spalte `color` und das Bild aus `image` werden übernommen. Beiträge und Termine öffnen sich auf der Seite selbst. *Alle ansehen* führt ins Archiv mit vorgewähltem Filter: `news-archive.html?kategorie=Jugend`, `events-archive.html?kategorie=Jugend` (geht mit jeder Kategorie). Skript: `js/youth.js`.
 
 ---
 

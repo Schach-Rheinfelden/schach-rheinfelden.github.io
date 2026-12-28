@@ -1035,7 +1035,7 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 
 * Das Tagesrätsel von Lichess – **für alle dasselbe**, drei Versuche. Neu laden schenkt keinen Versuch. Ein Tipp zeigt das Motiv.
 * **Tagesserie:** gelöste Tage in Folge, dazu die letzten sieben Tage als Kreise. „Ergebnis teilen“ verrät die Lösung nicht.
-* **Startseite:** Unter den News steht eine Karte mit dem Rätsel (`<div class="taktik-tag">` in `index.html`). Sie erscheint erst, wenn Lichess geantwortet hat; ohne Antwort bleibt sie weg. Zum Entfernen den Block samt Skript in `index.html` löschen.
+* **Startseite:** Unter den Trainingszeiten steht eine Karte mit dem Rätsel (`<div class="taktik-tag">` in `index.html`). Am Desktop füllt sie den Platz neben der langen Terminliste; bei wenigen oder keinen Terminen liegt sie automatisch quer unter beiden Spalten (`platziereRaetsel` in `app.js`). Am Handy folgt sie immer auf die Trainingszeiten. Sie erscheint erst, wenn Lichess geantwortet hat; ohne Antwort bleibt sie weg. Zum Entfernen den Block samt Skript in `index.html` löschen.
 
 ### Üben (`modus=uebung`)
 

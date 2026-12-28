@@ -180,6 +180,11 @@
         try {
             globalNewsData = await fetchDataCSV('./data/news.csv');
 
+            // ?kategorie=Jugend waehlt den Filter vor (z. B. von der Jugendseite)
+            const wunsch = (new URLSearchParams(window.location.search).get('kategorie') || '').trim().toLowerCase();
+            const treffer = wunsch && globalNewsData.flatMap(n => String(n.category || '').split(',').map(t => t.trim())).find(t => t.toLowerCase() === wunsch);
+            if (treffer) currentCategory = treffer;
+
             initNewsFilter();
             renderNews();
 

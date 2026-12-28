@@ -1381,6 +1381,12 @@ body.light-theme .media-card:hover {
     flex: 1 1 auto;
 }
 
+/* Kurzer Text neben einer hoeheren Kachel: Der freie Platz liegt zwischen Text
+   und Tags, damit die Tags aller Kacheln einer Reihe unten auf einer Linie enden. */
+.news-card.no-image-card .news-content-top {
+    flex: 1 0 auto;
+}
+
 .news-card.no-image-card .news-text.text-truncate {
     /* Zeilenanzahl grosszuegiger: fuellt die Hoehe der Nachbarkachel mit Bild */
     -webkit-line-clamp: 14;

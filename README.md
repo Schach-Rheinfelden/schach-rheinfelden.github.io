@@ -263,7 +263,7 @@ id;date;endDate;time;endTime;category;color;title;author;location;locationUrl;im
 
 ### 🗓️ Ansichten im Terminarchiv
 
-Das Terminarchiv (`events-archive.html`) bietet zwei Darstellungen, umschaltbar über die beiden Knöpfe rechts neben den Filtern:
+Das Terminarchiv (`events-archive.html`) bietet zwei Darstellungen, umschaltbar über die beiden Knöpfe rechts neben den Filtern. In der Kachelansicht sind die Termine **nach Monaten** gruppiert und je Monat lückenlos zusammengeschoben: Jede Kachel kommt in die Spalte, die gerade am weitesten oben endet, ein späterer Termin steht darum nie höher als ein früherer. Mehrtägiges, das schon begonnen hat, steht unter *Läuft bereits*, Termine ohne Datum am Schluss unter *Termin noch offen*.
 
 | Ansicht | Eignung |
 | :--- | :--- |

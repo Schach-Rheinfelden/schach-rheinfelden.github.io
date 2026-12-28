@@ -250,6 +250,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
         globalEventsData = await fetchDataCSV('./data/events.csv');
         
+        // ?kategorie=Jugend waehlt den Filter vor (z. B. von der Jugendseite)
+        const wunsch = (new URLSearchParams(window.location.search).get('kategorie') || '').trim().toLowerCase();
+        const treffer = wunsch && globalEventsData.flatMap(e => String(e.category || '').split(',').map(t => t.trim())).find(t => t.toLowerCase() === wunsch);
+        if (treffer) currentCategory = treffer;
+
         initEventsFilter();
         renderEvents();
 

@@ -647,16 +647,43 @@ function renderEvents() {
         `;
     }
 
+    /* Kacheln nach Monaten gruppieren. Jeder Monat ist ein eigenes Raster: So kann beim
+       Zusammenschieben (ordneKacheln_) nichts ueber die Monatsgrenze rutschen. */
+    const monatVon = (event, isPast) => {
+        const p = window.parseDateRange ? window.parseDateRange(event.date).start : window.parseFlexDate(event.date).date;
+        if (!p || isNaN(p) || window.parseFlexDate(event.date).type === 'tbd') return 'Termin noch offen';
+        if (window.parseFlexDate(event.date).type === 'year') return String(p.getFullYear());
+        // Mehrtaegiges, das schon frueher begonnen hat, gehoert nicht unter einen vergangenen Monat.
+        if (!isPast && p < new Date(today.getFullYear(), today.getMonth(), 1)) return 'Läuft bereits';
+        return p.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    };
+    const nachMonaten = (liste, isPast) => {
+        const gruppen = [];
+        liste.forEach(e => {
+            const name = monatVon(e, isPast), letzte = gruppen[gruppen.length - 1];
+            if (letzte && letzte.name === name) letzte.html += renderEventCard(e, isPast);
+            else gruppen.push({ name, html: renderEventCard(e, isPast) });
+        });
+        return gruppen.map(g => `<section class="termin-monat${isPast ? ' vorbei' : ''}"><h2>${g.name}</h2><div class="termin-kacheln">${g.html}</div></section>`).join('');
+    };
+
+    // Ein angefangener Monat erscheint immer ganz - sonst fehlten unter "Februar" Termine.
+    const ganzeMonate = (liste, grenze, isPast) => {
+        let n = Math.min(grenze, liste.length);
+        while (n > 0 && n < liste.length && monatVon(liste[n], isPast) === monatVon(liste[n - 1], isPast)) n++;
+        return liste.slice(0, n);
+    };
+
     const isSearching = Boolean(searchTerm);
     let html = '';
 
     // Auch Suchtreffer werden seitenweise angezeigt. Gesucht wird weiterhin im
     // GESAMTEN Bestand - nur die Ausgabe ist begrenzt. Sonst wuerde ein
     // haeufiges Wort bei wachsendem Archiv hunderte Kacheln auf einmal bauen.
-    const visibleUpcoming = upcoming.slice(0, currentUpcomingLimit);
+    const visibleUpcoming = ganzeMonate(upcoming, currentUpcomingLimit, false);
 
     if (visibleUpcoming.length > 0) {
-        html += visibleUpcoming.map(e => renderEventCard(e, false)).join('');
+        html += nachMonaten(visibleUpcoming, false);
         html += nachladeBlock_(
             visibleUpcoming.length, upcoming.length, 'loadMoreUpcomingEvents',
             'Weitere Termine', isSearching ? 'Treffern' : 'Terminen'
@@ -678,8 +705,8 @@ function renderEvents() {
         </div>`;
 
         if (showPast) {
-            const visiblePast = past.slice(0, currentPastLimit);
-            html += visiblePast.map(e => renderEventCard(e, true)).join('');
+            const visiblePast = ganzeMonate(past, currentPastLimit, true);
+            html += nachMonaten(visiblePast, true);
             html += nachladeBlock_(
                 visiblePast.length, past.length, 'loadMorePastEvents',
                 'Weitere vergangene Termine',
@@ -695,7 +722,42 @@ function renderEvents() {
     }
 
     container.innerHTML = html;
+    ordneKacheln_();
 }
+
+/**
+ * Kacheln ohne Luecken zusammenschieben (Masonry), je Monat fuer sich.
+ *
+ * Jede Kachel kommt der Reihe nach in die Spalte, die gerade am weitesten oben
+ * endet. Dadurch beginnt ein spaeterer Termin nie hoeher als ein frueherer -
+ * wer von oben nach unten liest, bekommt die Termine in der richtigen Folge.
+ * Im Dokument bleiben sie ohnehin nach Datum sortiert (Tastatur, Vorlesen).
+ *
+ * Technik: Raster mit 1px-Zeilen, jede Kachel belegt so viele Zeilen, wie sie
+ * hoch ist. Bei einer Spalte (Handy) ist nichts zu tun.
+ */
+function ordneKacheln_() {
+    document.querySelectorAll('#events-archive-container .termin-kacheln').forEach(raster => {
+        const karten = Array.from(raster.children);
+        raster.classList.remove('dicht');
+        karten.forEach(k => { k.style.gridColumn = ''; k.style.gridRow = ''; });
+        const stil = getComputedStyle(raster), spalten = stil.gridTemplateColumns.split(' ').filter(Boolean).length;
+        if (spalten < 2 || karten.length < 2 || !raster.offsetWidth) return;
+        const luecke = Math.round(parseFloat(stil.columnGap)) || 24;
+        raster.classList.add('dicht');
+        const hoehen = karten.map(k => Math.ceil(k.getBoundingClientRect().height)), ende = Array(spalten).fill(0);
+        karten.forEach((k, i) => {
+            const s = ende.indexOf(Math.min(...ende));
+            k.style.gridColumn = String(s + 1);
+            k.style.gridRow = (ende[s] + 1) + ' / span ' + hoehen[i];
+            ende[s] += hoehen[i] + luecke;
+        });
+    });
+}
+// Neue Fensterbreite oder nachgeladene Schrift: andere Hoehen, also neu ordnen.
+let ordnenWartet_ = null;
+window.addEventListener('resize', () => { clearTimeout(ordnenWartet_); ordnenWartet_ = setTimeout(ordneKacheln_, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => ordneKacheln_());
 
 /**
  * Nachladeknopf samt Zaehlzeile fuer die Kachelliste.

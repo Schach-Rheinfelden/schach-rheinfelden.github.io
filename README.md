@@ -901,7 +901,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=36"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=37"></script>
 ```
 
 ### Was Besucher sehen
@@ -934,7 +934,7 @@ Reihenfolge der Startseite: News · Termine und Training · Rätsel des Tages ·
 
 ### Partien nachspielen
 
-Das Brett zeigt neben den Zügen (deutsche Notation) die **Uhren**, geschlagene Figuren und die **Bedenkzeit** pro Zug. Ist die Partie auf Lichess analysiert, kommen dazu: Bewertungsbalken und -kurve (antippen springt zum Zug), Genauigkeit und Fehlerzahl beider Seiten, Zeichen `?!` `?` `??` in der Zugliste und ein Satz zur Stellung. *„Besser war …"* antippen zeigt den besseren Zug als Pfeil, *Nächster Fehler* springt weiter. Tasten: ← →, Pos1/Ende, Leertaste (abspielen), F (drehen), N (nächster Fehler). Der Ton hat denselben Schalter wie die Taktikaufgaben. Die Zusatzdaten werden erst beim Öffnen einer Partie geholt.
+Das Brett zeigt neben den Zügen (deutsche Notation) die **Uhren**, geschlagene Figuren und die **Bedenkzeit** pro Zug. Ist die Partie auf Lichess analysiert, kommen dazu: Bewertungsbalken und -kurve (antippen springt zum Zug), Genauigkeit und Fehlerzahl beider Seiten, Zeichen `?!` `?` `??` in der Zugliste und ein Satz zur Stellung. *„Besser war …"* antippen zeigt den besseren Zug als Pfeil, *Nächster Fehler* springt weiter. Mit dem **Mausrad** über dem Brett geht es Zug für Zug vor (nach unten) und zurück. Tasten: ← →, Pos1/Ende, Leertaste (abspielen), F (drehen), N (nächster Fehler). Der Ton hat denselben Schalter wie die Taktikaufgaben. Die Zusatzdaten werden erst beim Öffnen einer Partie geholt.
 
 ### Einladung und Rückblick
 
@@ -1024,8 +1024,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=21"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=21"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=22"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=22"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint` (`tag`, `leiter`, `sprint`, `uebung`); beim Wechseln passt sich die Adresse an.
 
@@ -1035,7 +1035,7 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 
 * Das Tagesrätsel von Lichess – **für alle dasselbe**, drei Versuche. Neu laden schenkt keinen Versuch. Ein Tipp zeigt das Motiv.
 * **Tagesserie:** gelöste Tage in Folge, dazu die letzten sieben Tage als Kreise. „Ergebnis teilen“ verrät die Lösung nicht.
-* **Startseite:** Unter den Trainingszeiten steht eine Karte mit dem Rätsel (`<div class="taktik-tag">` in `index.html`). Am Desktop füllt sie den Platz neben der Terminliste, die dort sechs statt fünf Termine zeigt (`currentEventsLimit` in `app.js`); bei wenigen oder keinen Terminen liegt sie automatisch quer unter beiden Spalten (`platziereRaetsel` in `app.js`). Am Handy folgt sie immer auf die Trainingszeiten. Sie erscheint erst, wenn Lichess geantwortet hat; ohne Antwort bleibt sie weg. Zum Entfernen den Block samt Skript in `index.html` löschen.
+* **Startseite:** Unter den Trainingszeiten steht eine Karte mit dem Rätsel (`<div class="taktik-tag">` in `index.html`). Man löst es **gleich dort**, mit denselben drei Versuchen und derselben Tagesserie wie auf der Taktik-Seite. Am Handy tippt man Figur und Feld an, damit das Scrollen über das Brett frei bleibt. Am Desktop füllt sie den Platz neben der Terminliste, die dort sechs statt fünf Termine zeigt (`currentEventsLimit` in `app.js`); bei wenigen oder keinen Terminen liegt sie automatisch quer unter beiden Spalten (`platziereRaetsel` in `app.js`). Am Handy folgt sie immer auf die Trainingszeiten. Sie erscheint erst, wenn Lichess geantwortet hat; ohne Antwort bleibt sie weg. Zum Entfernen den Block samt Skript in `index.html` löschen.
 
 ### Üben (`modus=uebung`)
 

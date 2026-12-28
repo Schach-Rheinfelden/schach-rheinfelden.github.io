@@ -1826,8 +1826,10 @@
         const wie = m.id === 'serie' ? ' führt mit ' : ' gewann mit ';
         wurzel.innerHTML = '<span class="zr-verweis-text"><b>' + rennTitel(m) + '</b><small>' + (!b ? 'Spiel den Verlauf ab.' : ab > 0 ? esc(a.q.name) + wie + pkt(ab) + (ab <= 1 ? ' Punkt' : ' Punkten') + ' Vorsprung auf ' + esc(b.q.name) + '. Schau, wie es dazu kam!' : esc(a.q.name) + ' und ' + esc(b.q.name) + ' liegen punktgleich vorne. Schau, wie es dazu kam!')
             + '</small><span class="zr-verweis-knopf"><i>▶</i> Zeitraffer starten</span></span><span class="zr-mini" aria-hidden="true"><b></b></span>';
-        const feld = wurzel.querySelector('.zr-mini'), reihen = new Map(), BILDER = m.id === 'serie' ? Math.min(14, m.max * 3) : 14, ORTE = 3;
+        const feld = wurzel.querySelector('.zr-mini'), reihen = new Map(), BILDER = m.id === 'serie' ? Math.min(14, m.max * 3) : 14, anzahl = schluss.filter(e => e.w > 0).length;
+        let ORTE = 3, stelle = BILDER;
         function zeige(i) {
+            stelle = i;
             const t = m.max * i / BILDER, st = m.stand(t, m.masse[0]).filter(e => e.w > 0).slice(0, ORTE), da = new Set(st.map(e => e.q.key));
             feld.firstChild.textContent = m.gross(t);
             st.forEach((e, platz) => {
@@ -1837,7 +1839,19 @@
             });
             reihen.forEach((r, k) => { if (!da.has(k)) { r.className = 'weg'; r.style.setProperty('--y', ORTE); r.style.setProperty('--w', 0); } });
         }
+        /* So viele Spieler, wie Platz haben: Neben einer hohen Kachel (Startseite) wird das Feld
+           hoeher als die drei Balken. Bei wenigen Spielern werden die Balken dafuer kraeftiger. */
+        function einpassen() {
+            const h = feld.clientHeight, weit = h >= 136;
+            const orte = weit ? Math.max(Math.min(anzahl, 8, Math.floor((h + 8) / 34)), 1) : 3;
+            const schritt = weit ? Math.min(72, Math.floor((h + 8) / orte)) : 34, hoehe = weit ? Math.min(42, schritt - 8) : 26;
+            const oben = weit ? h - (orte - 1) * schritt - hoehe : 0;      // buendig mit dem unteren Rand
+            const setze = (k, v) => feld.style.setProperty(k, v + 'px');
+            setze('--schritt', schritt); setze('--hoehe', hoehe); setze('--oben', oben);
+            if (orte !== ORTE) { ORTE = orte; zeige(stelle); }
+        }
         zeige(BILDER);
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(einpassen).observe(feld);
         let laeufe = 0, i = 0;
         const weiter = () => {
             if (!wurzel.isConnected) { laeufe = 0; return; }      // beim naechsten Zeigen von vorne

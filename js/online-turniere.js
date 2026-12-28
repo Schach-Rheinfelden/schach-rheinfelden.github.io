@@ -1839,15 +1839,12 @@
             });
             reihen.forEach((r, k) => { if (!da.has(k)) { r.className = 'weg'; r.style.setProperty('--y', ORTE); r.style.setProperty('--w', 0); } });
         }
-        /* So viele Spieler, wie Platz haben: Neben einer hohen Kachel (Startseite) wird das Feld
-           hoeher als die drei Balken. Bei wenigen Spielern werden die Balken dafuer kraeftiger. */
+        /* So viele Spieler, wie Platz haben: Neben einer hohen Kachel (Startseite) ist das Feld
+           hoeher als drei Balken. Balken und Abstaende bleiben gleich, die Gruppe steht in der Mitte. */
         function einpassen() {
-            const h = feld.clientHeight, weit = h >= 136;
-            const orte = weit ? Math.max(Math.min(anzahl, 8, Math.floor((h + 8) / 34)), 1) : 3;
-            const schritt = weit ? Math.min(72, Math.floor((h + 8) / orte)) : 34, hoehe = weit ? Math.min(42, schritt - 8) : 26;
-            const oben = weit ? h - (orte - 1) * schritt - hoehe : 0;      // buendig mit dem unteren Rand
-            const setze = (k, v) => feld.style.setProperty(k, v + 'px');
-            setze('--schritt', schritt); setze('--hoehe', hoehe); setze('--oben', oben);
+            const h = feld.clientHeight, weit = h >= 128;
+            const orte = weit ? Math.max(1, Math.min(anzahl, 8, Math.floor((h + 8) / 34))) : 3;
+            feld.style.setProperty('--oben', (weit ? Math.round((h - orte * 34 + 8) / 2) : 0) + 'px');
             if (orte !== ORTE) { ORTE = orte; zeige(stelle); }
         }
         zeige(BILDER);

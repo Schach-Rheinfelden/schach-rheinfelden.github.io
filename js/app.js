@@ -863,7 +863,7 @@ function renderEvents() {
  * Ist die Terminliste deutlich laenger als die Trainingszeiten, fuellt die Karte den
  * Platz darunter. Bei wenigen oder keinen Terminen sind beide Spalten etwa gleich hoch:
  * Dann waere sie rechts selbst der Grund fuer die Luecke und liegt quer unter beiden.
- * Grenze: die halbe Hoehe der Karte (rund 800px) - ab da ist die Luecke rechts kleiner.
+ * Grenze: die halbe Hoehe der Karte samt Titel (rund 880px) - ab da ist die Luecke rechts kleiner.
  */
 function platziereRaetsel() {
     const karte = document.querySelector('.taktik-tag');
@@ -873,7 +873,7 @@ function platziereRaetsel() {
     const setzen = () => {
         // offsetTop statt getBoundingClientRect: Die Einblendung verschiebt Kacheln um 30px.
         const ende = spalte => Math.max(0, ...[...spalte.children].filter(k => k !== karte).map(k => k.offsetTop + k.offsetHeight));
-        const rechts = einspaltig.matches || ende(termine) - ende(training) >= 400;
+        const rechts = einspaltig.matches || ende(termine) - ende(training) >= 440;
         const ziel = rechts ? training : training.closest('section');
         if (karte.parentElement !== ziel) ziel.appendChild(karte);
     };
@@ -932,7 +932,8 @@ function createEventHTML(event, isPast) {
 // --- Globale Variablen für Events ---
 currentEventCategory = 'Alle';
 showingPastEvents = false;
-let currentEventsLimit = 5;
+// Nebeneinander (Desktop) ein Termin mehr: gleicht die Spalte mit Training und Raetsel aus.
+let currentEventsLimit = window.matchMedia && window.matchMedia('(min-width: 901px)').matches ? 6 : 5;
 
 function loadMoreEvents() {
     currentEventsLimit += 5;

@@ -1689,26 +1689,32 @@
                 const verpasst = (a, b) => wellen.filter(w => w.t > a + 0.25 && w.t < b - 0.34 && !w.wer.has(q.key)).length;
                 q.spiele.forEach((s, i) => {
                     const n = q.spiele[i + 1], bis = n ? n.a : max;
-                    if (s.b < bis && verpasst(s.b, n ? bis : Infinity) >= 2) q.pausen.push({ von: s.b + 0.2, bis: n ? bis : Infinity, art: n || !ende ? 'pause' : 'weg' });
+                    if (s.b < bis && verpasst(s.b, n ? bis : Infinity) >= 2) q.pausen.push({ ab: s.b, von: s.b + 0.2, bis: n ? bis : Infinity, art: n || !ende ? 'pause' : 'weg' });
                 });
                 q.spaet = q.spiele[0] && q.spiele[0].a > 1 && verpasst(-1, q.spiele[0].a) >= 1;
             } else {
                 q.spiele = [];
                 const dabei = q.ev.filter(v => v.g.status !== 'noStart').map(v => v.t), zuletzt = Math.max(0, ...dabei);
-                for (let r = Math.min(...dabei) + 1; r <= max; r++) if (!dabei.includes(r)) q.pausen.push({ von: r, bis: r + 1, art: r > zuletzt && ende ? 'weg' : 'pause' });
+                for (let r = Math.min(...dabei) + 1; r <= max; r++) if (!dabei.includes(r)) q.pausen.push({ ab: zuletzt, von: r, bis: r + 1, art: r > zuletzt && ende && max - zuletzt >= 2 ? 'weg' : 'pause' });
             }
         });
         const lage = (q, x) => {
             const s = q.spiele.find(y => y.a <= x && x < y.b), p = q.pausen.find(y => y.von <= x && x < y.bis);
             // Laeuft das Turnier noch, sagt Lichess fuer JETZT selbst, wer den Pausenknopf gedrueckt hat.
             if (!s && !ende && x >= max - 0.05) return q.p.pause ? { art: 'pause' } : null;
-            return p ? { art: p.art } : s ? { art: 'spielt', gegen: s.gegen } : null;
+            return p ? { art: p.art, ab: p.ab } : s ? { art: 'spielt', gegen: s.gegen } : null;
         };
+        // Was in jeder Partie geschah - fuer die kleinen Szenen beim Abspielen.
+        const szenen = alle.filter(g => g.status !== 'noStart').map(g => {
+            const [w, s] = wer(g), a = g.winner === 'black' ? s : w, b = a === w ? s : w, elo = f => Number(g.players[f].rating) || 0, plus = g.winner && elo('white') && elo('black') ? elo(anderer(g.winner)) - elo(g.winner) : 0;
+            return { t: Math.min(max, zeit(g)), a, b, remis: !g.winner, matt: g.status === 'mate', plus: plus >= 100 ? plus : 0 };
+        }).sort((x, y) => x.t - y.t);
         const LAGE = arena ? { pause: 'Pause', weg: 'aufgehört' } : { pause: 'setzt aus', weg: 'aufgehört' };
         const schritte = arena ? (() => { const s = [5, 10, 15, 20, 30, 60, 120].find(x => max / x <= 8) || max / 8, l = []; for (let x = s; x < max - s * 0.3; x += s) l.push(x); l.push(max); return l; })() : Array.from({ length: max }, (_, i) => i + 1);
         return {
-            id: t.uid, name: t.name, takt: arena ? 'Minute für Minute' : 'Runde für Runde', beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte, feuer: doppelt, ruhe: arena,
-            dauer: arena ? 22 : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, (wellen[0] ? wellen[0].t : 0) - max * 0.01) : 0.7,
+            id: t.uid, name: t.name, takt: arena ? 'Minute für Minute' : 'Runde für Runde', beendet: ende, personen, max, masse: ['punkte', 'siege', 'partien', 'quote'], genau, schritte, feuer: doppelt, ruhe: arena, szenen,
+            // Viele Partien brauchen mehr Zeit, sonst ueberschlagen sich die Szenen.
+            dauer: arena ? Math.max(24, Math.min(50, szenen.length * 1.1)) : Math.max(5, max * 2.2), anfang: arena ? Math.max(0, (wellen[0] ? wellen[0].t : 0) - max * 0.01) : 0.7,
             gross: x => arena ? Math.min(Math.ceil(max), Math.ceil(x - 1e-6)) + '′' : String(Math.min(max, Math.max(1, Math.floor(x + 1e-6)))),
             klein: x => ende && x >= max - 1e-6 ? 'Endstand' : arena ? 'Minute' : 'Runde',
             schritt: x => arena ? Math.round(x) + '′' : 'R' + x,
@@ -1721,12 +1727,18 @@
             /** Wie stand(), dazu wer gerade erst begonnen hat und was jeder tut. */
             live(x, mass) {
                 const l = this.stand(x, mass);
-                if (ende && x >= max - 1e-6) return l;
-                if (mass !== 'quote') {
+                // Schlussbild: Niemand spielt mehr, aber wer vorher gegangen ist, bleibt als solcher erkennbar.
+                const schluss = ende && x >= max - 1e-6;
+                if (mass !== 'quote' && !schluss) {
                     const da = new Set(l.map(e => e.q.key)), neu = personen.filter(q => !da.has(q.key) && q.spiele.some(s => s.a <= x)).map(q => ({ q, w: 0, n: 0, siege: 0, feuer: 0 }));
                     if (neu.length) ordne(l.concat(neu).map(e => Object.assign(e, { siege: e.siege || 0 })), mass).forEach((e, i) => { l[i] = e; });
                 }
-                l.forEach(e => { const s = lage(e.q, x); e.lage = s ? s.art : ''; e.lageText = s ? s.art === 'spielt' ? 'spielt gegen ' + s.gegen : LAGE[s.art] : ''; });
+                l.forEach(e => {
+                    const s = lage(e.q, x);
+                    e.lage = s && (!schluss || s.art === 'weg') ? s.art : '';
+                    e.lageText = !e.lage ? '' : s.art === 'spielt' ? 'spielt gegen ' + s.gegen : LAGE[s.art] + (s.art === 'weg' ? (arena ? ' (' + Math.ceil(s.ab) + '′)' : ' (nach R' + s.ab + ')') : '');
+                    if (e.lage === 'weg') e.feuer = 0;          // es gibt keinen naechsten Sieg mehr
+                });
                 return l;
             },
             ticker(x) {
@@ -1737,10 +1749,10 @@
                     q.pausen.forEach(p => { w(p.von, p.art === 'weg' ? 'hört auf' : 'macht Pause'); if (p.art === 'pause') w(p.bis, 'ist zurück'); });
                 });
                 personen.forEach(q => q.ev.forEach(v => { if (v.t <= x + 1e-6 && v.g.status !== 'noStart' && (v.e === 'S' || (v.e === 'R' && v.f === 'white'))) l.push(v); }));
-                const n = (g, f) => (g.players[f].user || {}).name || '?';
+                const n = (g, f) => (g.players[f].user || {}).name || '?', plus = (g, f) => { for (const q of personen) { const v = q.ev.find(y => y.g === g && y.f === f); if (v) return v.p; } return 0; };
                 return l.concat(wechsel).sort((a, b) => (b.t - a.t) || ((b.g ? b.g.createdAt : 0) - (a.g ? a.g.createdAt : 0))).slice(0, 3).map(v => !v.g ? { id: v.k + '|' + v.t, still: true, zeit: Math.ceil(v.t) + '′', html: v.html } : ({
                     id: v.g.id, zeit: arena ? Math.ceil(v.t) + '′' : 'R' + v.t,
-                    html: v.e === 'R' ? '<b>' + esc(n(v.g, 'white')) + '</b> und <b>' + esc(n(v.g, 'black')) + '</b> trennen sich remis'
+                    html: v.e === 'R' ? '<b>' + esc(n(v.g, 'white')) + '</b> und <b>' + esc(n(v.g, 'black')) + '</b> trennen sich remis' + (!arena ? '' : ' <span>' + (plus(v.g, 'white') || plus(v.g, 'black') ? '+' + plus(v.g, 'white') + ' / +' + plus(v.g, 'black') : 'ohne Punkte') + '</span>')
                         : '<b>' + esc(n(v.g, v.f)) + '</b> schlägt <b>' + esc(n(v.g, anderer(v.f))) + '</b>' + (arena ? ' <span>+' + v.p + (v.heiss ? ' 🔥' : '') + '</span>' : '')
                 }));
             }
@@ -1888,7 +1900,7 @@
             // In Schritten gezaehlt (Runde, Turnier) gehoert ein Schritt dem, der nach ihm vorne steht.
             const ganz = m.schritte.length === m.max && m.schritte[0] === 1;
             const von = i => ganz ? (i ? regent[i].von - 1 : 0) : regent[i].von, bis = i => i < regent.length - 1 ? von(i + 1) : m.max;
-            teil('regent').innerHTML = (regent.length && von(0) > 0 ? '<span style="flex:' + von(0) + '"></span>' : '') + regent.map((q, i) => '<button type="button" data-r-regent="' + q.von + '" style="flex:' + Math.max(0.001, bis(i) - von(i)) + ';background:' + farbe(q.key) + '" title="' + esc(q.name) + '" aria-label="' + esc('Spitze ab ' + m.satz(q.von) + ': ' + q.name) + '"><span>' + ((bis(i) - von(i)) / m.max > 0.16 ? esc(q.name) : '') + '</span></button>').join('');
+            teil('regent').innerHTML = (regent.length && von(0) > 0 ? '<span class="ot-r-leer" style="flex:' + von(0) + '" title="Noch keine Partie beendet"></span>' : '') + regent.map((q, i) => '<button type="button" data-r-regent="' + q.von + '" style="flex:' + Math.max(0.001, bis(i) - von(i)) + ';background:' + farbe(q.key) + '" title="' + esc(q.name) + '" aria-label="' + esc('Spitze ab ' + m.satz(q.von) + ': ' + q.name) + '"><span>' + ((bis(i) - von(i)) / m.max > 0.16 ? esc(q.name) : '') + '</span></button>').join('');
         }
         function pult() {
             const p = wurzel.querySelector('[data-r-knopf="play"]'), r = teil('regler'), t = wurzel.querySelector('[data-r-knopf="tempo"]');
@@ -1935,9 +1947,9 @@
                 }
                 q.y += (y - q.y) * weich; if (Math.abs(y - q.y) < 0.4) q.y = y; else ruht = false;
                 q.v += (e.w - q.v) * weich; if (Math.abs(e.w - q.v) < 0.02) q.v = e.w; else ruht = false;
-                const f = e.feuer || 0, la = e.lage || '', ruht1 = la === 'pause' || la === 'weg';
-                q.zb = q.zb0 + (f ? 36 : 0) + (ruht1 ? (la === 'pause' ? 26 : 14) + e.lageText.length * (eng() ? 5.6 : 6.6) : 0);
-                if (q.la !== la) { q.la = la; q.schild.hidden = !ruht1; q.schild.dataset.t = ruht1 ? e.lageText : ''; q.el.classList.toggle('ruht', la === 'weg'); q.el.classList.toggle('friert', la === 'pause'); q.el.classList.toggle('spielt', la === 'spielt'); }
+                const f = e.feuer || 0, la = e.lage || '', ruht1 = la === 'pause' || la === 'weg', schild = ruht1 ? eng() ? e.lageText.replace(/ \(.*/, '') : e.lageText : '';
+                q.zb = q.zb0 + (f ? 36 : 0) + (ruht1 ? (la === 'pause' ? 26 : 14) + schild.length * (eng() ? 5.6 : 6.6) : 0);
+                if (q.la !== la) { q.la = la; q.schild.hidden = !ruht1; q.schild.dataset.t = schild; q.el.classList.toggle('ruht', la === 'weg'); q.el.classList.toggle('friert', la === 'pause'); q.el.classList.toggle('spielt', la === 'spielt'); }
                 q.el.title = la === 'spielt' ? e.lageText : '';
                 // Punktgewinn waehrend des Abspielens: "+4" steigt vom Balken auf.
                 if (z.spielt && dt && z.mass === 'punkte' && q.w0 != null && e.w > q.w0 && !ruhig()) { const p = document.createElement('em'); p.className = 'ot-plus'; p.dataset.p = '+' + pkt(e.w - q.w0); q.kopf.appendChild(p); setTimeout(() => p.remove(), 1300); }
@@ -1945,7 +1957,7 @@
                 if (q.f !== f) { q.f = f; q.flamme.hidden = !f; q.flamme.dataset.n = f || ''; q.flamme.title = f + ' Siege in Folge, der nächste zählt doppelt'; q.el.classList.toggle('brennt', !!f); }
                 const l = Math.max(kg + 4, platz * Math.min(1, q.v / (max || 1))), ganz = q.nb + q.zb, frei = l - kg - 14;
                 const innen = l > ganz + kg + (q.innen ? 6 : 18) || platz - l - 8 < ganz, knapp = innen && frei < ganz, geteilt = knapp && frei >= q.nb && platz - l - 8 >= q.zb - 8;
-                q.innen = innen;
+                q.innen = innen; q.x = rand + Math.max(kg + 4, platz * Math.min(1, e.w / (ziel || 1))) - kg / 2; q.ziel = y + hoehe / 2;
                 q.el.style.transform = 'translateY(' + q.y.toFixed(1) + 'px)'; q.el.style.height = hoehe + 'px'; q.el.style.opacity = '1'; q.el.style.zIndex = k === z.folge ? 200 : 150 - i;
                 q.stab.style.width = l.toFixed(1) + 'px';
                 q.kopf.style.transform = 'translateX(' + (rand + l - kg - 2).toFixed(1) + 'px)';
@@ -1978,17 +1990,52 @@
             el.innerHTML = '<div>' + kopf(e.q, eng() ? 48 : 66) + '<p><small>👑 Neue Nummer 1</small><b>' + esc(e.q.name) + '</b></p></div>';
             el.classList.remove('an'); void el.offsetWidth; el.classList.add('an');
         }
+        /* ── Kleine Szenen: Handschlag, Matt, Ueberraschung, Siegerehrung ── */
+        /** Element kurz zeigen und wieder wegraeumen. */
+        function kurz(ziel, html, ms) {
+            const d = document.createElement('div'); d.innerHTML = html;
+            const e = d.firstChild; ziel.appendChild(e); setTimeout(() => e.remove(), ms); return e;
+        }
+        function geste(q, klasse) { q.el.classList.remove(klasse); void q.el.offsetWidth; q.el.classList.add(klasse); setTimeout(() => q.el.classList.remove(klasse), 900); }
+        function szene(s) {
+            const feld = teil('bahn'), a = balken.get(s.a), b = balken.get(s.b);
+            if (!feld || !wurzel.isConnected || z.ansicht !== 'rennen') return;
+            if (s.remis) {
+                // Bei beiden schuetteln sich im Kreis die Haende.
+                [a, b].forEach(q => { if (q) kurz(q.kopf, '<em class="ot-hand" aria-hidden="true"><i>🤝</i></em>', 1900); });
+                bremse = Math.max(bremse, 700);
+                return;
+            }
+            if (a) geste(a, 'jubelt');
+            if (b) { geste(b, 'verliert'); if (s.matt) kurz(b.kopf, '<em class="ot-matt" aria-hidden="true">♚</em>', 1500); }
+            if (a && s.plus) { const x = Math.min((feld.clientWidth || 900) - 90, Math.max(90, a.x)); kurz(feld, '<div class="ot-knall" style="left:' + x.toFixed(0) + 'px;top:' + a.ziel.toFixed(0) + 'px"><span>⚡ Überraschung +' + s.plus + '</span></div>', 1900); bremse = Math.max(bremse, 700); }
+        }
+        /** Nach dem Abspielen eines beendeten Turniers: Sieger und Konfetti. */
+        function finale() {
+            const l = z.m.stand(z.m.max, z.mass), e = l[0], buehne = wurzel.querySelector('.zr-buehne');
+            if (!z.m.szenen || !z.m.beendet || z.mass !== 'punkte' || !e || (l[1] && l[1].rang === 1) || !buehne) return;
+            const m = teil('moment');
+            m.innerHTML = '<div>' + kopf(e.q, eng() ? 48 : 66) + '<p><small>🏆 Turniersieg</small><b>' + esc(e.q.name) + '</b></p></div>';
+            m.classList.remove('an'); void m.offsetWidth; m.classList.add('an');
+            kurz(buehne, '<div class="ot-konfetti" style="--ab:-1.1s" aria-hidden="true">' + Array.from({ length: 34 }, (_, i) => '<i style="left:' + (i * 37 + 11) % 100 + '%;--v:' + (i * 53) % 90 / 100 + 's;--d:' + ((i * 29) % 60 - 30) + 'px;--f:' + ['#d4af37', '#f9d976', '#38bdf8', '#10b981', '#f8fafc'][i % 5] + '"></i>').join('') + '</div>', 3200);
+        }
         function bild(jetzt) {
             takt = 0;
+            const vorT = z.t; let aus = false;
             if (!wurzel.isConnected || !z.m) { z.spielt = false; letzte = 0; return; }
             const dt = letzte ? Math.min(60, jetzt - letzte) : 16; letzte = jetzt;
             if (z.spielt) {
                 bremse = Math.max(0, bremse - dt);
                 z.t = Math.min(z.m.max, z.t + dt / 1000 * z.m.max / z.m.dauer * z.tempo * (bremse ? 0.1 : 1));
-                if (z.t >= z.m.max) z.spielt = false;
+                if (z.t >= z.m.max) { z.spielt = false; aus = true; }
                 pult();
             }
             const ruht = male(ruhig() ? 0 : dt);
+            if ((z.spielt || aus) && z.ansicht === 'rennen' && !ruhig()) {
+                // Enden mehrere Partien zugleich (Swiss-Runde), folgen die Szenen kurz nacheinander.
+                (z.m.szenen || []).filter(s => s.t > vorT && s.t <= z.t).slice(0, 8).forEach((s, i) => i ? setTimeout(() => szene(s), i * 170) : szene(s));
+                if (aus) setTimeout(() => { if (wurzel.isConnected && !z.spielt && z.t >= z.m.max) finale(); }, 700);
+            }
             if (z.spielt || !ruht) an(); else letzte = 0;
         }
         const an = () => { if (!takt) takt = requestAnimationFrame(bild); };
@@ -2021,7 +2068,7 @@
                 if (z.spielt) { z.spielt = false; pult(); an(); } else starten();
             }
         });
-        wurzel.addEventListener('input', ev => { if (ev.target === teil('regler')) { z.spielt = false; z.t = Number(ev.target.value); pult(); an(); } });
+        wurzel.addEventListener('input', ev => { if (ev.target === teil('regler')) { gelaufen.add(z.m.id); z.spielt = false; z.t = Number(ev.target.value); pult(); an(); } });
         wurzel.addEventListener('change', ev => { if (ev.target === teil('wahl')) waehlen(ev.target.value); });
         window.addEventListener('resize', () => { if (wurzel.isConnected && z.m && wurzel.clientWidth !== breite1) { breite1 = wurzel.clientWidth; sprung = true; an(); } });
 

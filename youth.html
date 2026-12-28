@@ -16,7 +16,7 @@
     <meta property="og:image" content="https://res.cloudinary.com/i1wuvnct/image/upload/w_800,c_limit,f_auto,q_auto/v1784323180/Bilder/Logos/Schach-Rheinfelden_Banner_jjcvcl.png" />
     <meta property="og:site_name" content="Schach-Rheinfelden" />
 
-    <link rel="stylesheet" href="css/style.css?v=209">
+    <link rel="stylesheet" href="css/style.css?v=210">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
@@ -80,6 +80,22 @@
         </div>
     </footer>
 
+    <!-- News und Termine öffnen sich hier, ohne die Seite zu verlassen -->
+    <div id="news-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Beitrag">
+        <div class="modal-overlay" onclick="closeNewsModal()"></div>
+        <div class="modal-content glass-card">
+            <button class="close-btn" onclick="closeNewsModal()" aria-label="Schliessen">&times;</button>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+    <div id="event-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Termin">
+        <div class="modal-overlay" onclick="closeEventModal()"></div>
+        <div class="modal-content glass-card">
+            <button class="close-btn" onclick="closeEventModal()" aria-label="Schliessen">&times;</button>
+            <div id="event-modal-body"></div>
+        </div>
+    </div>
+
     <!-- Legal Modal -->
     <div id="legal-modal" class="modal hidden">
         <div class="modal-overlay" onclick="closeLegalModal()"></div>
@@ -93,75 +109,6 @@
     <script src="js/shared.js?v=124"></script>
     <script src="js/ot-hinweis.js?v=8"></script>
     <script src="js/ot-live.js?v=6"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', async () => {
-            // shared.js auto-init handles: initTheme, initHamburger, initBanner, initDynamicMenu, initSharedInfo
-            
-            const container = document.getElementById('youth-container');
-            
-            try {
-                const response = await window.fetchCSVSource('data/youth.csv');
-                if (!response || !response.ok) throw new Error("youth.csv not found");
-                const text = await window.fetchTextWithEncoding(response);
-                const rows = parseCSVShared(text);
-                
-                if (rows.length > 1) {
-                    container.innerHTML = '';
-                    const headers = rows[0].map(h => h.trim().toLowerCase());
-                    const idIdx = headers.indexOf('id');
-                    const titleIdx = headers.indexOf('title');
-                    const contentIdx = headers.indexOf('content');
-                    const iconIdx = headers.indexOf('icon');
-                    // Optionale Spalte "image". Fehlt sie oder ist sie leer,
-                    // sieht die Kachel genau aus wie bisher - Bilder sind eine
-                    // Zugabe, keine Voraussetzung.
-                    const imageIdx = headers.indexOf('image');
-
-                    for (let i = 1; i < rows.length; i++) {
-                        const row = rows[i];
-                        if (row.length < 3 || !row[titleIdx]) continue;
-
-                        const title = row[titleIdx].trim();
-                        const content = row[contentIdx] || '';
-                        const icon = iconIdx >= 0 && row[iconIdx] ? row[iconIdx].trim() : '♟️';
-                        const image = imageIdx >= 0 && row[imageIdx] ? row[imageIdx].trim() : '';
-
-                        const card = document.createElement('div');
-                        card.className = 'youth-card' + (image ? ' has-media' : '');
-
-                        // Der Alternativtext kommt aus dem Titel - damit steht
-                        // dort etwas Sinnvolles, ohne dass eine weitere Spalte
-                        // gepflegt werden muss.
-                        const altText = title.replace(/"/g, '&quot;');
-                        const mediaHTML = image
-                            ? `<img class="youth-media" src="${image}" alt="${altText}" loading="lazy" decoding="async">`
-                            : '';
-
-                        card.innerHTML = `
-                            ${mediaHTML}
-                            <div class="youth-icon">${icon}</div>
-                            <div class="youth-content">
-                                <h2>${title}</h2>
-                                <div>${content}</div>
-                            </div>
-                        `;
-                        container.appendChild(card);
-                    }
-                    
-                    // Trigger scroll animations for newly added cards
-                    if (typeof initScrollAnimations === 'function') initScrollAnimations();
-                } else {
-                    container.innerHTML = '<p>Keine Jugend-Informationen verfügbar.</p>';
-                }
-            } catch (e) {
-                console.error("Error loading youth data:", e);
-                container.innerHTML = '<p>Fehler beim Laden der Jugend-Informationen.</p>';
-            }
-
-            // Footer year
-            const cyEl = document.getElementById('current-year');
-            if (cyEl) cyEl.textContent = new Date().getFullYear();
-        });
-    </script>
+    <script src="js/youth.js?v=1"></script>
 </body>
 </html>

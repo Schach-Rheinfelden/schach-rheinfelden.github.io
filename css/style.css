@@ -1094,6 +1094,13 @@ body.light-theme .media-card:hover {
     border: 1px solid var(--glass-border);
 }
 
+/* Termine ueber die Monats- oder Jahresgrenze ("31. DEZ '26 bis 7. JAN '27") brauchen Platz */
+.event-date-box:has(.event-lang) { padding-inline: 0.25rem; } .event-lang { letter-spacing: -0.3px; }
+
+/* Terminarchiv: ein Raster je Monat, darin ohne Luecken zusammengeschoben (ordneKacheln_) */
+.termin-monat { grid-column: 1 / -1; min-width: 0; } .termin-monat + .termin-monat { margin-top: 0.6rem; } .termin-monat > h2 { display: flex; align-items: center; gap: 1rem; margin: 0 0 1rem; font-family: var(--font-heading); font-size: 1.45rem; color: var(--text-primary); } .termin-monat > h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(212, 175, 55, .5), transparent); } .termin-monat.vorbei > h2 { color: var(--text-secondary); }
+.termin-kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 1.5rem; align-items: start; } .termin-kacheln.dicht { grid-auto-rows: 1px; row-gap: 0; } .termin-kacheln .event-card { height: auto; min-width: 0; }
+
 .event-weekday {
     font-size: 0.85rem;
     opacity: 0.8;

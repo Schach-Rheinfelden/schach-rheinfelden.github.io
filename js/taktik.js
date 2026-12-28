@@ -532,8 +532,8 @@
         if (!r.fen) return;
         const e = tagLesen(), fertig = e[r.id] && e[r.id].ok !== null, serie = tagSerie(e, heute()), weiss = r.fen.split(' ')[1] === 'w', marks = {};
         if (r.letzterZug) { marks[r.letzterZug.slice(0, 2)] = 'l'; marks[r.letzterZug.slice(2, 4)] = 'l'; }
-        el.innerHTML = FIG_SPRITE + '<section class="section glass-section"><div class="container"><a class="tk-tagkarte glass-card" href="' + esc(spielLink({ modus: fertig ? 'leiter' : 'tag' })) + '">'
-            + '<span class="tk-tagkarte-brett">' + miniBrett(r.fen, marks) + '</span><span class="tk-tagkarte-text"><small>Rätsel des Tages</small>'
+        el.innerHTML = FIG_SPRITE + '<section class="section glass-section"><div class="container"><h2 class="section-title">Rätsel des <span class="accent">Tages</span></h2><a class="tk-tagkarte glass-card" href="' + esc(spielLink({ modus: fertig ? 'leiter' : 'tag' })) + '">'
+            + '<span class="tk-tagkarte-brett">' + miniBrett(r.fen, marks) + '</span><span class="tk-tagkarte-text">'
             + '<b>' + (fertig ? (e[r.id].ok ? 'Heute gelöst ✓' : 'Morgen klappt’s wieder') : (weiss ? 'Weiss' : 'Schwarz') + ' am Zug') + '</b>'
             + '<span>' + (fertig ? 'Morgen wartet ein neues Rätsel. Bis dahin: Wie weit kommst du in der Taktik-Leiter?' : 'Findest du den besten Zug? Heute lösen alle dasselbe Rätsel – du hast drei Versuche.') + '</span>'
             + (serie ? '<em>🔥 ' + tageText(serie) + (fertig ? '' : ' – bleib dran!') + '</em>' : '')

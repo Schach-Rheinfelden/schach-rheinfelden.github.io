@@ -538,6 +538,15 @@
             + '<span>' + (fertig ? 'Morgen wartet ein neues Rätsel. Bis dahin: Wie weit kommst du in der Taktik-Leiter?' : 'Findest du den besten Zug? Heute lösen alle dasselbe Rätsel – du hast drei Versuche.') + '</span>'
             + (serie ? '<em>🔥 ' + tageText(serie) + (fertig ? '' : ' – bleib dran!') + '</em>' : '')
             + '<i class="btn btn-primary">' + (fertig ? 'Weiter trainieren' : 'Jetzt lösen') + '</i></span></a></div></section>';
+        // Sobald chess.js da ist, wird aus dem Link ein Brett zum Spielen. Ohne bleibt der Link.
+        if (!r.loesung.length) return;
+        try { await chessLaden(); } catch (f) { return; }
+        const alt = el.querySelector('.tk-tagkarte');
+        if (!alt) return;
+        const neu = document.createElement('div');
+        neu.className = 'tk-tagkarte spielbar glass-card'; neu.dataset.modus = 'tag';
+        alt.replaceWith(neu);
+        el._taktik = Spiel(neu, r);
     }
 
     /* ── Bestenliste (Apps Script, Adresse aus info.csv) ──────────── */
@@ -632,7 +641,10 @@
     }
 
     /* ── Ein Spiel ───────────────────────────────────────────────────── */
-    function Spiel(wurzel) {
+    /** "vorgabe" (Tagesraetsel, schon geladen): kleine Fassung fuer die Startseite - nur Brett und
+        kurzer Text, gleiche Regeln und gleiches Gedaechtnis wie auf der Spielseite. */
+    function Spiel(wurzel, vorgabe) {
+        const klein = !!vorgabe;
         let Chess = null, quelle = null, uhrTakt = null;
         const quellen = {};   // je Modus eine eigene Raetselfolge
         const z = {
@@ -651,12 +663,14 @@
         let comboAlt = { anteil: 0, zahl: 0 };
         const M = () => MODI[z.modus];
 
-        wurzel.innerHTML = '<div class="tk-modi" role="tablist" aria-label="Spielart">'
+        const brettHtml = '<div class="tk-brett-rahmen"><div class="tk-brett" data-tk="brett" aria-label="Schachbrett"></div>'
+            + '<svg class="tk-pfeile" data-tk="pfeile" viewBox="0 0 8 8" aria-hidden="true"></svg>'
+            + '<div class="tk-ueber" data-tk="ueber"></div></div><div class="tk-nav" data-tk="nav"></div>';
+        wurzel.innerHTML = klein ? '<div class="tk-tagkarte-brett">' + brettHtml + '</div><div class="tk-tagkarte-text" data-tk="seite"></div>'
+            : '<div class="tk-modi" role="tablist" aria-label="Spielart">'
             + reiterHtml(false) + '</div>'
             + '<div class="tk-spiel">'
-            + '<div class="tk-brett-spalte"><div class="tk-brett-rahmen"><div class="tk-brett" data-tk="brett" aria-label="Schachbrett"></div>'
-            + '<svg class="tk-pfeile" data-tk="pfeile" viewBox="0 0 8 8" aria-hidden="true"></svg>'
-            + '<div class="tk-ueber" data-tk="ueber"></div></div><div class="tk-nav" data-tk="nav"></div></div>'
+            + '<div class="tk-brett-spalte">' + brettHtml + '</div>'
             + '<aside class="tk-seite glass-card" data-tk="seite"></aside></div>'
             + '<section class="tk-profil glass-card" data-tk="profil" aria-label="Deine Motive" hidden></section>'
             + '<section class="tk-rueckblick" data-tk="rueckblick" aria-label="Rückblick deiner Runde" hidden></section>'
@@ -741,7 +755,7 @@
         }
         function zeichneNav() {
             const nav = $('nav');
-            if (!z.r || !z.ansichten.length || z.phase === 'start' || z.phase === 'laden') { nav.innerHTML = ''; return; }
+            if (!z.r || !z.ansichten.length || z.phase === 'start' || z.phase === 'laden' || (klein && z.phase !== 'ende')) { nav.innerHTML = ''; return; }
             const i = blickIndex(), n = z.ansichten.length, aktuell = z.ansicht === null || z.ansicht === undefined;
             const knopf = (was, zeichen, titel, aus) => '<button type="button" class="tk-nav-knopf" data-tk-nav="' + was + '" title="' + titel + '" aria-label="' + titel + '"' + (aus ? ' disabled' : '') + '>' + zeichen + '</button>';
             nav.innerHTML = knopf('anfang', '⏮', i > (z.raetselIndex || 0) ? 'Zur Rätselstellung' : 'Zum Anfang der Partie', i === 0) + knopf('-1', '‹', 'Zug zurück (←)', i === 0)
@@ -837,6 +851,7 @@
         function bestleistung() { return (lesen(M().best) || {}).punkte || 0; }
         function restMs() { return z.laeuft ? z.zeitEnde - Date.now() : (z.phase === 'ende' ? 0 : (z.rest || M().dauer)); }
         function zeichneSeite() {
+            if (klein) { $('seite').innerHTML = seiteKlein(); return; }
             const best = bestleistung(), sprint = z.modus === 'sprint';
             const farbe = z.seite === 'w' ? 'Weiss' : 'Schwarz';
             let html = '<div class="tk-kopf"><small>Rätsel von Lichess</small><h2>' + seitenTitel() + '</h2>'
@@ -1021,6 +1036,7 @@
         }
         function zeichneUeber() {
             const u = $('ueber');
+            if (klein) { u.className = 'tk-ueber'; u.innerHTML = ''; return; }   // alles steht im Text daneben
             if (z.einladung && z.phase === 'start') {
                 u.className = 'tk-ueber an';
                 u.innerHTML = einladungHtml();
@@ -1061,7 +1077,7 @@
                 if (n) b.dataset.marke = n; else delete b.dataset.marke;
             });
         }
-        function zeichne() { zeichneModi(); zeichneBrett(); zeichneSeite(); zeichneUeber(); zeichneProfil(); zeichneRueckblick(); }
+        function zeichne() { if (klein) { zeichneBrett(); zeichneSeite(); zeichneUeber(); return; } zeichneModi(); zeichneBrett(); zeichneSeite(); zeichneUeber(); zeichneProfil(); zeichneRueckblick(); }
         function melde(text, art) { z.meldung = text; z.meldungArt = art || ''; zeichneSeite(); }
 
         /* ── Bestenliste unter dem Spiel ─────────────────────────────── */
@@ -1431,6 +1447,20 @@
         const amZug = () => '<div class="tk-zug"><span class="tk-farbe ' + z.seite + '" aria-hidden="true"></span><span>' + (z.phase === 'laden' ? 'Rätsel wird geladen …' : 'Du spielst <b>' + (z.seite === 'w' ? 'Weiss' : 'Schwarz') + '</b> – finde den besten Zug.') + '</span></div>';
         const meldungHtml = () => z.meldung ? '<div class="tk-meldung ' + z.meldungArt + '" role="status">' + z.meldung + '</div>' : '';
 
+        /** Text neben dem Brett auf der Startseite. */
+        function seiteKlein() {
+            if (!z.r) return '';
+            const uebrig = Math.max(0, TAG_VERSUCHE - z.fehler), serie = tagSerie(tagLesen(), heute()), motive = esc(motivNamen(z.r.themen).join(', '));
+            const reihe = serie ? '<em>🔥 ' + tageText(serie) + (z.phase === 'ende' ? '' : ' – bleib dran!') + '</em>' : '', seite = m => esc(spielLink({ modus: m }));
+            if (z.phase === 'ende') {
+                const v = versuchText();
+                return '<b>' + (z.punkte ? 'Heute gelöst ✓' : 'Heute nicht geschafft') + '</b><span role="status">' + (z.punkte ? v[0].toUpperCase() + v.slice(1) + '.' : (z.meldung || '') + ' Mit ‹ und › gehst du die Lösung durch.') + (motive ? ' Motiv: ' + motive + '.' : '') + ' Morgen wartet ein neues Rätsel.</span>' + reihe
+                    + '<div class="tk-tagkarte-knoepfe"><a class="btn btn-primary" href="' + seite('leiter') + '">Weiter trainieren</a><button type="button" class="ot-knopf" data-tk-aktion="tag-teilen">' + TEILEN + '<span>Ergebnis teilen</span></button></div>';
+            }
+            return '<b>' + (z.seite === 'w' ? 'Weiss' : 'Schwarz') + ' am Zug</b>' + (meldungHtml() || '<span>Findest du den besten Zug? Figur ziehen oder antippen, gleich hier auf dem Brett.</span>')
+                + '<span class="tk-herzen" role="img" aria-label="' + uebrig + ' Versuche übrig">' + '♥'.repeat(uebrig) + '<i>' + '♥'.repeat(TAG_VERSUCHE - uebrig) + '</i></span>' + reihe
+                + '<div class="tk-tagkarte-knoepfe">' + (!motive ? '' : z.tipp ? '<small>Tipp: <b>' + motive + '</b></small>' : '<button type="button" class="ot-knopf" data-tk-aktion="tipp">Tipp: Motiv zeigen</button>') + '<a class="ot-knopf" href="' + seite('tag') + '">Zur Taktik-Seite →</a></div>';
+        }
         /** Seitenleiste von Tagesraetsel und Ueben. */
         function seiteEigen() {
             let h = '';
@@ -1475,7 +1505,7 @@
             zeichne();
             try {
                 Chess = await chessLaden();
-                const r = raetsel(await json(API + 'puzzle/daily'));
+                const r = vorgabe || raetsel(await json(API + 'puzzle/daily'));
                 if (lauf !== z.lauf) return;
                 if (!r.fen || !r.loesung.length) throw new LichessFehler('Lichess hat heute kein Rätsel geliefert.', 0);
                 const e = tagLesen()[r.id];
@@ -1692,7 +1722,17 @@
             z.umwandlung = { von, nach };
         }
 
-        let zug = null;
+        let zug = null, finger = false;
+        /* Startseite am Handy: Das Brett fuellt die Breite, darueber muss man scrollen koennen.
+           Darum gilt dort erst das fertige Antippen (click), nicht schon das Aufsetzen des Fingers. */
+        if (klein) brett.addEventListener('click', ev => {
+            const f = ev.target.closest('[data-sq]');
+            if (!finger || !f || z.phase !== 'spiel' || z.sperre) return;
+            const sq = f.dataset.sq;
+            if (z.wahl && z.wahl !== sq && z.ziele.includes(sq)) zielZug(z.wahl, sq);
+            else if (z.wahl === sq || !eigeneFigur(sq)) { z.wahl = null; z.ziele = []; zeichneBrett(); }
+            else waehle(sq);
+        });
         // Kein Browser-Menue auf dem ganzen Brett (Rahmen, Pfeile, Felder) - rechts gehoert den Pfeilen.
         brett.parentNode.addEventListener('contextmenu', ev => ev.preventDefault());
         brett.addEventListener('pointerdown', ev => {
@@ -1705,6 +1745,8 @@
                 return;
             }
             if (ev.button === 0) pfeileLeeren();
+            finger = ev.pointerType === 'touch';
+            if (klein && finger) return;
             if (z.rb !== null) return;   // Rueckblick: nur ansehen, nicht ziehen
             // Beim Zurueckblaettern: ein Klick aufs Brett fuehrt zur aktuellen Stellung zurueck.
             if (z.ansicht !== null && z.ansicht !== undefined && z.phase === 'spiel') { z.ansicht = null; zeichneBrett(); return; }
@@ -1827,7 +1869,7 @@
         });
 
         document.addEventListener('keydown', ev => {
-            if (!wurzel.isConnected || !z.r || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+            if (klein || !wurzel.isConnected || !z.r || ev.altKey || ev.ctrlKey || ev.metaKey) return;
             if (ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
             const was = { ArrowLeft: '-1', ArrowRight: '1', Home: 'anfang', End: 'ende' }[ev.key];
             if (was) { ev.preventDefault(); blaettern(was); }
@@ -1837,7 +1879,7 @@
         const gemerkt = M().liste && !z.einladung ? standLesen(z.modus) : null;
         zeichne();
         if (z.modus === 'tag') tagStart(); else if (gemerkt) wiederherstellen(gemerkt);
-        listeLaden();
+        if (!klein) listeLaden();
         return { z, start, spielerZug, joker, ende, modusWechsel, eintragen, blaettern, rueckblickZeigen, rueckblickZurueck, zielZug, uebungStart, duellLink };
     }
 

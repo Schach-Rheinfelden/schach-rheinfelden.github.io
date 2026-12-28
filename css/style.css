@@ -7152,13 +7152,23 @@ body.light-theme .lc-linie.fokus:not(.eigen) path { stroke: #0369a1; } body.ligh
 
 /* Karte auf der Startseite */
 .taktik-tag { min-height: 1px; }
-/* Kein eigener Abschnittsabstand: Die Nachbarn oben und unten bringen ihren schon mit. */
+/* Steht unter den Trainingszeiten oder, bei wenigen Terminen, quer unter beiden Spalten
+   (app.js, platziereRaetsel). Leer (ohne Lichess) nimmt sie keinen Platz. */
+.taktik-tag:not(:empty) { margin-top: 2rem; }
 #home-content .taktik-tag .section { padding: 0; margin: 0; }
-.tk-tagkarte { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: center; gap: 2rem; padding: 1.4rem; color: var(--text-primary); text-decoration: none; background: radial-gradient(80% 130% at 0 0, rgba(212, 175, 55, .18), transparent 70%), var(--glass-bg); transition: var(--transition); }
+#training .taktik-tag .container { padding: 0; margin: 0; max-width: none; width: auto; }
+/* Das Brett reicht bis an den Kachelrand, wie die Bilder der News. */
+.tk-tagkarte { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: center; padding: 0; overflow: hidden; color: var(--text-primary); text-decoration: none; background: radial-gradient(80% 130% at 0 0, rgba(212, 175, 55, .18), transparent 70%), var(--glass-bg); transition: var(--transition); }
+.tk-tagkarte .tk-mini { border-radius: 0; }
 .tk-tagkarte:hover { border-color: var(--accent-color); box-shadow: 0 14px 40px var(--gold-glow); } .tk-tagkarte:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 3px; }
-.tk-tagkarte-text { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; } .tk-tagkarte small { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-color); }
+.tk-tagkarte-text { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; padding: 1.4rem 2rem; } .tk-tagkarte small { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-color); }
 .tk-tagkarte-text > b { font-family: var(--font-heading); font-size: clamp(1.5rem, 3.4vw, 2.1rem); line-height: 1.15; } .tk-tagkarte-text > span { color: var(--text-secondary); line-height: 1.55; } .tk-tagkarte-text > em { font-style: normal; font-weight: 700; } .tk-tagkarte-text > .btn { margin-top: 0.4rem; font-style: normal; }
 body.light-theme .tk-tagkarte small { color: #8a6508; }
+/* In der Spalte (Desktop): Brett oben, Text darunter. */
+@media (min-width: 901px) {
+    #training .tk-tagkarte { grid-template-columns: minmax(0, 1fr); }
+    #training .tk-tagkarte-text { align-items: center; text-align: center; padding: 1.3rem 1.4rem 1.6rem; }
+}
 
 /* Ueben: Motive */
 .tk-profil { margin-top: 1.5rem; padding: 1.5rem; scroll-margin-top: 100px; } .tk-profil:hover { transform: none; } .tk-profil[hidden] { display: none; }
@@ -7203,7 +7213,7 @@ body.light-theme .tk-tagkarte small { color: #8a6508; }
 @media (max-width: 700px) {
     .tk-modi { width: 100%; justify-content: space-between; gap: 0; } .tk-modus { flex: 1 1 auto; padding: 0.55rem 0.4rem; font-size: 0; } .tk-modus::after { content: attr(data-kurz); font-size: 0.86rem; } .tk-modus[data-marke]::before { right: 0; top: -3px; } .tk-modus[data-marke="•"]::before { right: 2px; top: 3px; }
     .tk-liste-raster { grid-template-columns: minmax(0, 1fr); } .tk-raenge button { grid-template-columns: 1.7rem minmax(0, 1fr) 24% 2.2rem; gap: 0.5rem; } .tk-auswahl > div { width: 100%; } .tk-auswahl .btn, .tk-auswahl .ot-knopf { flex: 1 1 auto; justify-content: center; }
-    .tk-tagkarte { grid-template-columns: 1fr; gap: 1.1rem; padding: 1rem; } .tk-tagkarte-brett { max-width: 300px; width: 100%; margin: 0 auto; } .tk-tagkarte-text { align-items: center; text-align: center; }
+    .tk-tagkarte { grid-template-columns: minmax(0, 1fr); } .tk-tagkarte-text { align-items: center; text-align: center; padding: 1.2rem 1rem 1.4rem; }
     .tk-profil { padding: 1.1rem 0.9rem; } .tk-motive { grid-template-columns: 1fr; }
     .tk-tag-ende p { margin-bottom: 0.4rem; } .tk-tag-ende .tk-woche { margin-bottom: 0.6rem; } .tk-tag-ende .tk-woche i { width: 23px; height: 23px; } .tk-serie b { font-size: 1.5rem; }
     .tk-ende-knoepfe .btn, .tk-ende-knoepfe .ot-knopf { padding: 0.5rem 0.9rem; font-size: 0.8rem; }

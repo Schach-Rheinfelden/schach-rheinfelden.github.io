@@ -1024,8 +1024,8 @@ Im Menü **Taktik** stehen zwei Seiten (Zeilen in `pages.csv`, Kategorie `Taktik
 
 | Seite | Zeile | Platzhalter in der Zelle |
 | :--- | :--- | :--- |
-| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=20"></script>` |
-| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=20"></script>` |
+| Taktik-Training (Spiel) | `taktik` | `<div class="taktik" data-modus="leiter"></div><script src="js/taktik.js?v=21"></script>` |
+| Taktik-Bestenliste | `taktik-bestenliste` | `<div class="taktik-bestenliste"></div><script src="js/taktik.js?v=21"></script>` |
 
 Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `index.html?page=taktik&modus=sprint` (`tag`, `leiter`, `sprint`, `uebung`); beim Wechseln passt sich die Adresse an.
 
@@ -1035,7 +1035,7 @@ Oben auf der Spielseite wählt man den Modus. Direkt in einen Modus springen: `i
 
 * Das Tagesrätsel von Lichess – **für alle dasselbe**, drei Versuche. Neu laden schenkt keinen Versuch. Ein Tipp zeigt das Motiv.
 * **Tagesserie:** gelöste Tage in Folge, dazu die letzten sieben Tage als Kreise. „Ergebnis teilen“ verrät die Lösung nicht.
-* **Startseite:** Unter den Trainingszeiten steht eine Karte mit dem Rätsel (`<div class="taktik-tag">` in `index.html`). Am Desktop füllt sie den Platz neben der langen Terminliste; bei wenigen oder keinen Terminen liegt sie automatisch quer unter beiden Spalten (`platziereRaetsel` in `app.js`). Am Handy folgt sie immer auf die Trainingszeiten. Sie erscheint erst, wenn Lichess geantwortet hat; ohne Antwort bleibt sie weg. Zum Entfernen den Block samt Skript in `index.html` löschen.
+* **Startseite:** Unter den Trainingszeiten steht eine Karte mit dem Rätsel (`<div class="taktik-tag">` in `index.html`). Am Desktop füllt sie den Platz neben der Terminliste, die dort sechs statt fünf Termine zeigt (`currentEventsLimit` in `app.js`); bei wenigen oder keinen Terminen liegt sie automatisch quer unter beiden Spalten (`platziereRaetsel` in `app.js`). Am Handy folgt sie immer auf die Trainingszeiten. Sie erscheint erst, wenn Lichess geantwortet hat; ohne Antwort bleibt sie weg. Zum Entfernen den Block samt Skript in `index.html` löschen.
 
 ### Üben (`modus=uebung`)
 

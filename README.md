@@ -901,7 +901,7 @@ Die **Reihenfolge der Serien** auf der Seite entspricht der Reihenfolge im Blatt
 In der Zelle `content` der Zeile `online-turniere` steht nur noch ein Platzhalter – sie muss danach **nie mehr angepasst** werden:
 
 ```html
-<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=34"></script>
+<div style="max-width:1000px;margin:0 auto;"><p style="color:var(--text-secondary);margin:0 0 1.5rem;font-size:1.05rem;">Unsere Online-Turniere auf Lichess …</p><div class="online-turniere" data-quelle="data/online-turniere.csv"></div></div><script src="js/online-turniere.js?v=35"></script>
 ```
 
 ### Was Besucher sehen
@@ -927,7 +927,7 @@ Der Bereich **Online-Turniere** (`index.html`, `#online-serien`) zeigt je laufen
 
 * Reihenfolge: laufend, dann das nächste geplante Turnier, dann das jüngste Ergebnis. Höchstens **drei** Serien.
 * Eine Serie gilt als laufend, wenn ein Turnier läuft oder geplant ist, das letzte höchstens **120 Tage** zurückliegt oder die `anzahl` noch nicht erreicht ist. Läuft keine, steht dort die jüngste; ohne eingetragene Turniere verschwindet der Bereich.
-* Bei nur einer Serie steht daneben der Zeitraffer als Vorschau.
+* Bei nur einer Serie steht daneben der Zeitraffer als Vorschau. Er zeigt so viele Spieler, wie die Höhe der Kachel erlaubt (höchstens 8, am Handy 3).
 * **Neue Skript-Version:** steht an **zwei** Orten, in `pages.csv` und in `index.html` (`data-skripte` bei `#online-serien`).
 
 Reihenfolge der Startseite: News · Termine und Training · Rätsel des Tages · Auf einen Blick · Online-Turniere · Turniere · Mannschaften · Stimmen · Vorstand.

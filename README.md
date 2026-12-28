@@ -65,6 +65,7 @@ Dieses Handbuch erklärt die Architektur der Website sowie alle Formatierungen, 
 │   ├── mediathek.js      Mediathek
 │   ├── liga-center.js    Liga-Center
 │   ├── bestenliste.js    Bestenliste
+│   ├── youth.js          Jugendseite: Abschnitte, Jugendtermine, Jugend-News
 │   ├── online-turniere.js Online-Turniere (Lichess): Serien, Gesamtwertung, Ranglisten, Partien
 │   ├── ot-hinweis.js     Countdown-Reiter fürs nächste Online-Turnier (auf allen anderen Seiten)
 │   ├── ot-live.js        Reiter für ein Live-Event von Lichess (z. B. WM) mit Brett
@@ -473,6 +474,9 @@ id;title;content;icon
 * `title` – Überschrift des Abschnitts.
 * `content` – Text oder HTML (Listen mit `<ul><li>…</li></ul>` sind hier üblich).
 * `icon` – Emoji als Symbol (z. B. `♟️`, `⚔️`, `🏫`).
+* `image` – *freiwillig:* Bild der Kachel.
+
+**Jugendtermine und Jugend-News** stehen automatisch unter dem ersten Abschnitt. Es genügt, dass in `events` bzw. `news` in der Spalte `category` das Wort **`Jugend`** steht, auch zusammen mit anderen (`Jugend, Turnier`). Gezeigt werden bis zu vier kommende Termine und die drei neuesten Beiträge. Steht weniger als zwei an, folgen unter *Zuletzt* die letzten beiden Termine. Beiträge und Termine öffnen sich auf der Seite selbst. *Alle ansehen* führt ins Archiv mit vorgewähltem Filter: `news-archive.html?kategorie=Jugend`, `events-archive.html?kategorie=Jugend` (geht mit jeder Kategorie). Skript: `js/youth.js`.
 
 ---
 

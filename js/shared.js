@@ -405,13 +405,13 @@ window.formatEventDateBox = function (event) {
                 const d2Day = d2.getDate();
                 const d2Month = getShortMonthDe(d2);
                 const y2 = String(d2.getFullYear()).slice(-2);
-                return `<span class="event-day" style="font-size: 0.82rem; line-height: 1.2; white-space: nowrap;">${d1Day}. ${d1Month} '${y1}</span><span class="event-weekday" style="font-size: 0.65rem; opacity: 0.75; margin: 2px 0;">BIS</span><span class="event-day" style="font-size: 0.82rem; line-height: 1.2; white-space: nowrap;">${d2Day}. ${d2Month} '${y2}</span>`;
+                return `<span class="event-day event-lang" style="font-size: 0.74rem; line-height: 1.25; white-space: nowrap;">${d1Day}. ${d1Month} '${y1}</span><span class="event-weekday" style="font-size: 0.65rem; opacity: 0.75; margin: 2px 0;">BIS</span><span class="event-day event-lang" style="font-size: 0.74rem; line-height: 1.25; white-space: nowrap;">${d2Day}. ${d2Month} '${y2}</span>`;
             } else {
                 const d1Day = d1.getDate();
                 const d1Month = getShortMonthDe(d1);
                 const d2Day = d2.getDate();
                 const d2Month = getShortMonthDe(d2);
-                return `<span class="event-day" style="font-size: 0.88rem; line-height: 1.25; white-space: nowrap;">${d1Day}. ${d1Month}</span><span class="event-weekday" style="font-size: 0.65rem; opacity: 0.75; margin: 2px 0;">BIS</span><span class="event-day" style="font-size: 0.88rem; line-height: 1.25; white-space: nowrap;">${d2Day}. ${d2Month}</span>`;
+                return `<span class="event-day event-lang" style="font-size: 0.86rem; line-height: 1.25; white-space: nowrap;">${d1Day}. ${d1Month}</span><span class="event-weekday" style="font-size: 0.65rem; opacity: 0.75; margin: 2px 0;">BIS</span><span class="event-day event-lang" style="font-size: 0.86rem; line-height: 1.25; white-space: nowrap;">${d2Day}. ${d2Month}</span>`;
             }
         } else {
             return `<span class="event-day" style="font-size: 0.8rem; line-height: 1.25;">${startStr}</span><span class="event-weekday" style="font-size: 0.65rem; opacity: 0.75; margin: 2px 0;">BIS</span><span class="event-day" style="font-size: 0.8rem; line-height: 1.25;">${endStr}</span>`;

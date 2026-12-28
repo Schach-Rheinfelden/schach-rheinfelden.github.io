@@ -7154,16 +7154,15 @@ body.light-theme .lc-linie.fokus:not(.eigen) path { stroke: #0369a1; } body.ligh
 .taktik-tag { min-height: 1px; }
 /* Steht unter den Trainingszeiten oder, bei wenigen Terminen, quer unter beiden Spalten
    (app.js, platziereRaetsel). Leer (ohne Lichess) nimmt sie keinen Platz. */
-.taktik-tag:not(:empty) { margin-top: 2rem; }
+.taktik-tag:not(:empty) { margin-top: 3.5rem; }
 #home-content .taktik-tag .section { padding: 0; margin: 0; }
 #training .taktik-tag .container { padding: 0; margin: 0; max-width: none; width: auto; }
 /* Das Brett reicht bis an den Kachelrand, wie die Bilder der News. */
 .tk-tagkarte { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: center; padding: 0; overflow: hidden; color: var(--text-primary); text-decoration: none; background: radial-gradient(80% 130% at 0 0, rgba(212, 175, 55, .18), transparent 70%), var(--glass-bg); transition: var(--transition); }
 .tk-tagkarte .tk-mini { border-radius: 0; }
 .tk-tagkarte:hover { border-color: var(--accent-color); box-shadow: 0 14px 40px var(--gold-glow); } .tk-tagkarte:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 3px; }
-.tk-tagkarte-text { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; padding: 1.4rem 2rem; } .tk-tagkarte small { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-color); }
+.tk-tagkarte-text { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; padding: 1.4rem 2rem; }
 .tk-tagkarte-text > b { font-family: var(--font-heading); font-size: clamp(1.5rem, 3.4vw, 2.1rem); line-height: 1.15; } .tk-tagkarte-text > span { color: var(--text-secondary); line-height: 1.55; } .tk-tagkarte-text > em { font-style: normal; font-weight: 700; } .tk-tagkarte-text > .btn { margin-top: 0.4rem; font-style: normal; }
-body.light-theme .tk-tagkarte small { color: #8a6508; }
 /* In der Spalte (Desktop): Brett oben, Text darunter. */
 @media (min-width: 901px) {
     #training .tk-tagkarte { grid-template-columns: minmax(0, 1fr); }
